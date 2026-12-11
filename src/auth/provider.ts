@@ -125,9 +125,8 @@ async function authorizationPage(
 ) {
   const details = await oauth.describeConsent(request);
   const callbackOrigin = new URL(request.redirectUri).origin;
-  const platformReturn = (await isChatGptConnection(oauth, request))
-    ? ' https://platform.openai.com'
-    : '';
+  const chatGptConnection = await isChatGptConnection(oauth, request);
+  const platformReturn = chatGptConnection ? ' https://platform.openai.com' : '';
   const styleNonce = crypto.randomUUID();
   const consent = await oauth.beginConsent(request);
   for (const cookie of priorHeaders?.getSetCookie() ?? [])
@@ -136,10 +135,15 @@ async function authorizationPage(
   consent.headers.set(
     'Content-Security-Policy',
     // Browsers apply form-action to redirects, including ChatGPT's publisher-console relay.
-    `default-src 'none'; style-src 'nonce-${styleNonce}'; form-action 'self' https://accounts.google.com ${callbackOrigin}${platformReturn}; frame-ancestors 'none'; base-uri 'none'`,
+    `default-src 'none'; style-src 'nonce-${styleNonce}'; font-src data:; form-action 'self' https://accounts.google.com ${callbackOrigin}${platformReturn}; frame-ancestors 'none'; base-uri 'none'`,
   );
   return new Response(
-    consentPage(details, consent.handle, styleNonce, english, emailSignIn, signInFailed),
+    consentPage(details, consent.handle, styleNonce, {
+      english,
+      chatGptConnection,
+      emailSignIn,
+      signInFailed,
+    }),
     { status: signInFailed ? 401 : 200, headers: consent.headers },
   );
 }
@@ -151,7 +155,7 @@ authRoutes.get('/login', (c) => {
   const emailSignIn = firebaseConfig(c.env) !== undefined;
   c.header(
     'Content-Security-Policy',
-    `default-src 'none'; style-src 'nonce-${nonce}'; frame-ancestors 'none'; base-uri 'none'`,
+    `default-src 'none'; style-src 'nonce-${nonce}'; font-src data:; frame-ancestors 'none'; base-uri 'none'`,
   );
   return c.html(
     loginPage(

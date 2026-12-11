@@ -29,15 +29,11 @@ The ZIP has `plugin.json` and `mcp.json` at its root. Build outputs remain ignor
 Do not add `.dev.vars*`, `.wrangler/`, local Wrangler configuration, reviewer credentials, account
 identifiers, tokens, callback URLs, production exports or private recordings to the public package.
 
-The package is version `0.1.6`; it is a local remediation candidate, not ready for resubmission.
-The v0.1.5 review reported sign-in failure, age-suitability, and unnecessary identifiers.
-Ordinary response minimization is implemented; the exact flagged identifier and age-suitability
-example have not been provided. Verify saved credentials and fresh reviewer access on the exact
-new draft, and resolve the policy finding before submitting. A working owner connection or clean
-MCP scan does not establish reviewer access or policy approval. Change the version
-when uploading a revised package. Update the listing fields in source rather than relying on edits
-in the portal. Keep the public display name aligned with the product; resolve any naming finding
-with the reviewer rather than advertising OpenAI endorsement.
+OpenAI approved package version `0.1.6`. Check the dashboard for its current publication status.
+If the reviewer sign-in steps change, update the private instructions in a new draft and verify
+fresh reviewer access before submitting. A working owner connection or clean MCP scan does not
+establish reviewer access or policy approval. Change the version when uploading a revised package.
+Update the listing fields in source and keep the public display name aligned with the product.
 
 ## Public pages
 
@@ -64,9 +60,9 @@ share a maintainer's Google/ChatGPT account, production data, OAuth secret or Fi
 The demo account owns a separate ledger; matching email addresses do not link it to Google records.
 
 Set the reviewer Login URL to `https://contamcp.devbyfer.com/login`, an informational landing page.
-Reviewers start Connect in their assistant, then use the dedicated service credentials in the
-email/password form on ContaMCP's authorization page. The form is available immediately on fresh
-and repeat connections; no prior page visit or timed browser preference is required. Google sign-in
+Reviewers start Connect in their assistant, then enter the dedicated service credentials in the
+email and password form on ContaMCP's authorization page. The form is available on fresh and repeat
+connections without a prior page visit or timed browser preference. Google sign-in
 is also available on that same page. The email account is separate from the reviewer's Google account.
 They must not need operator approval, inaccessible MFA or new account setup. Test that complete
 flow in a fresh browser before submitting. The portal also offers a reviewer-email method for apps

@@ -24,7 +24,9 @@
     "overrides": {
       "@esbuild-kit/core-utils>esbuild": "0.28.2",
       "@cloudflare/vitest-plugin>zod": "4.6.7",
-      "miniflare>undici": "7.30.1"
+      "@modelcontextprotocol/client>cross-spawn": "7.1.1",
+      "miniflare>undici": "7.30.1",
+      "miniflare>ws": "8.23.0"
     },
     "auditConfig": {
       "ignoreGhsas": [
