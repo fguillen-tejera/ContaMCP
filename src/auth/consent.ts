@@ -53,19 +53,16 @@ export function consentPage(
 </form>
 ${
   emailSignIn
-    ? `<details${signInFailed ? ' open' : ''}>
-  <summary>${text('Usar correo electrónico', 'Use email instead')}</summary>
-  <form class="email-form" method="post" action="/authorize">
+    ? `<form class="email-form" method="post" action="/authorize" aria-label="${text('Cuenta de ContaMCP', 'ContaMCP account')}">
     <input type="hidden" name="handle" value="${escapedHandle}">
     <input type="hidden" name="decision" value="approve">
     <input type="hidden" name="provider" value="firebase">
     ${signInFailed ? `<p role="alert">${text('No pudimos iniciar sesión. Revisa tus datos e inténtalo de nuevo.', 'Couldn’t sign in. Check your credentials and try again.')}</p>` : ''}
-    <p class="muted">${text('Usa una cuenta de correo de ContaMCP. Las cuentas de Google tienen sus propios registros.', 'Use a ContaMCP email account. Google accounts have separate records.')}</p>
+    <p class="muted">${text('Si tienes una cuenta de correo de ContaMCP, inicia sesión aquí.', 'If you have a ContaMCP email account, sign in here.')}</p>
     <label>${text('Correo', 'Email')}<input type="email" name="email" autocomplete="username" maxlength="320" required></label>
     <label>${text('Contraseña de ContaMCP', 'ContaMCP password')}<input type="password" name="password" autocomplete="current-password" maxlength="4096" required></label>
     <button type="submit" aria-describedby="connection-access">${text('Iniciar sesión con correo', 'Sign in with email')}</button>
-  </form>
-</details>`
+  </form>`
     : ''
 }
 <button class="cancel" form="connection" name="decision" value="deny">${text('Cancelar', 'Cancel')}</button>

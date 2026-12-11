@@ -158,7 +158,7 @@ creating another Firebase account does not grant it ledger access. Keep the depl
 approved plan; do not enable paid Identity Platform features or upgrade billing for this flow.
 
 When email accounts are enabled, every validated OAuth authorization request shows
-**Continue with Google** and a **Use email instead** option that opens the password form. Fresh
+**Continue with Google** and the email and password form directly below it. Fresh
 browsers, repeat connections and remembered Google approvals all keep both methods available.
 There is no sign-in-method preference cookie or time-limited pre-visit.
 `/login` is an informational landing page that explains how to start Connect in the assistant;

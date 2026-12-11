@@ -60,8 +60,8 @@ share a maintainer's Google/ChatGPT account, production data, OAuth secret or Fi
 The demo account owns a separate ledger; matching email addresses do not link it to Google records.
 
 Set the reviewer Login URL to `https://contamcp.devbyfer.com/login`, an informational landing page.
-Reviewers start Connect in their assistant, select **Use email instead** on ContaMCP's authorization
-page, then enter the dedicated service credentials. The option is available on fresh and repeat
+Reviewers start Connect in their assistant, then enter the dedicated service credentials in the
+email and password form on ContaMCP's authorization page. The form is available on fresh and repeat
 connections without a prior page visit or timed browser preference. Google sign-in
 is also available on that same page. The email account is separate from the reviewer's Google account.
 They must not need operator approval, inaccessible MFA or new account setup. Test that complete

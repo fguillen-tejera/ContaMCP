@@ -45,7 +45,7 @@ p + p { margin-top: 12px; }
 .server-url { border: 1px solid #242429; border-radius: 7px; padding: 12px; background: #ffffff05; font-size: .875rem; }
 .actions { margin-top: 24px; }
 button, input { font: inherit; }
-button, summary { cursor: pointer; }
+button { cursor: pointer; }
 button { border: 1px solid transparent; border-radius: 7px; min-height: 48px; padding: 13px 19px; }
 .primary {
   display: inline-flex;
@@ -61,12 +61,12 @@ button { border: 1px solid transparent; border-radius: 7px; min-height: 48px; pa
 }
 .primary:hover { background: #dfdfe4; }
 .primary svg { flex: none; width: 17px; height: 17px; }
-summary, .cancel, footer a { width: fit-content; min-height: 44px; padding: 11px 8px; margin: 0 auto; font-size: .875rem; }
-summary, footer a, .cancel:hover { text-decoration: underline; text-underline-offset: 3px; }
-summary, footer a { color: var(--green); }
+.cancel, footer a { width: fit-content; min-height: 44px; padding: 11px 8px; margin: 0 auto; font-size: .875rem; }
+footer a, .cancel:hover { text-decoration: underline; text-underline-offset: 3px; }
+footer a { color: var(--green); }
 .cancel { background: transparent; color: var(--muted); }
-:is(a, button, summary, input):focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
-.email-form { display: grid; gap: 12px; margin: 4px 0 8px; text-align: left; }
+:is(a, button, input):focus-visible { outline: 2px solid var(--green); outline-offset: 4px; }
+.email-form { display: grid; gap: 12px; margin: 20px 0 8px; padding-top: 16px; border-top: 1px solid #242429; text-align: left; }
 .email-form p { margin: 0; }
 label { font-size: .875rem; font-weight: 600; }
 input { display: block; width: 100%; min-height: 44px; margin-top: 4px; padding: 8px 10px; color: var(--fg); background: #ffffff05; border: 1px solid #66666d; border-radius: 7px; }
