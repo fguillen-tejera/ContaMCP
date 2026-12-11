@@ -1,4 +1,3 @@
-import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Diagnostics } from '../diagnostics';
 import {
@@ -20,10 +19,10 @@ import {
 } from '../expenses/service';
 import type { LedgerStore } from '../expenses/store';
 import {
-  cachedSchema,
   entryResponseSchema,
   expenseExportOutput,
   readAnnotations,
+  type ToolRegistrar,
   writeAnnotations,
 } from './contracts';
 import { type Principal, toolResult } from './results';
@@ -60,7 +59,7 @@ const getExpenseSummaryOutputSchema = z.object({
 });
 
 export function registerExpenses(
-  server: McpServer,
+  server: ToolRegistrar,
   store: LedgerStore,
   principal: Principal,
   diagnostics?: Diagnostics,
@@ -70,8 +69,8 @@ export function registerExpenses(
     {
       description:
         'Legacy expense-only write: record one confirmed expense (positive decimal amount, required currency/category; omitted date = today in Mexico City).',
-      inputSchema: cachedSchema(createExpenseInputSchema),
-      outputSchema: cachedSchema(expenseOutput),
+      inputSchema: createExpenseInputSchema,
+      outputSchema: expenseOutput,
       annotations: writeAnnotations,
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read', 'expenses:write'] }] },
     },
@@ -91,8 +90,8 @@ export function registerExpenses(
     {
       description:
         'Legacy expense-only read: search persisted expenses newest date first with inclusive date/amount filters and nextCursor pagination.',
-      inputSchema: cachedSchema(listExpensesInputSchema),
-      outputSchema: cachedSchema(listExpensesOutputSchema),
+      inputSchema: listExpensesInputSchema,
+      outputSchema: listExpensesOutputSchema,
       annotations: readAnnotations,
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read'] }] },
     },
@@ -110,8 +109,8 @@ export function registerExpenses(
     {
       description:
         'Legacy expense-only update: correct one user-identified expense using listed expenseId, expectedVersion, and user-provided match facts (multiple matches are rejected).',
-      inputSchema: cachedSchema(updateExpenseSchema),
-      outputSchema: cachedSchema(expenseOutput),
+      inputSchema: updateExpenseSchema,
+      outputSchema: expenseOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read', 'expenses:write'] }] },
     },
@@ -134,8 +133,8 @@ export function registerExpenses(
     {
       description:
         'Legacy expense-only delete: soft-delete one user-confirmed expense using listed expenseId, expectedVersion, and user-provided match facts (audit history retained; undoable via restore_entry).',
-      inputSchema: cachedSchema(deleteExpenseSchema),
-      outputSchema: cachedSchema(expenseOutput),
+      inputSchema: deleteExpenseSchema,
+      outputSchema: expenseOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read', 'expenses:write'] }] },
     },
@@ -158,8 +157,8 @@ export function registerExpenses(
     {
       description:
         'Legacy expense-only totals grouped by currency with inclusive filters (includes automatic charges via unverifiedCount). Never sum across currencies.',
-      inputSchema: cachedSchema(getExpenseSummaryInputSchema),
-      outputSchema: cachedSchema(getExpenseSummaryOutputSchema),
+      inputSchema: getExpenseSummaryInputSchema,
+      outputSchema: getExpenseSummaryOutputSchema,
       annotations: readAnnotations,
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read'] }] },
     },
@@ -177,8 +176,8 @@ export function registerExpenses(
     {
       description:
         'Legacy expense-only export: bounded live page of expenses (including deleted) as JSON or CSV. Follow nextCursor until null.',
-      inputSchema: cachedSchema(exportSchema),
-      outputSchema: cachedSchema(expenseExportOutput),
+      inputSchema: exportSchema,
+      outputSchema: expenseExportOutput,
       annotations: readAnnotations,
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read'] }] },
     },

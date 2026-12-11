@@ -1,4 +1,3 @@
-import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Diagnostics } from '../diagnostics';
 import {
@@ -10,10 +9,10 @@ import {
 import type { LedgerStore } from '../expenses/store';
 import { contributeToGoal, createGoal, listGoals, updateGoal } from '../planning/goals';
 import {
-  cachedSchema,
   goalResponseSchema,
   ledgerSecurity,
   readAnnotations,
+  type ToolRegistrar,
   writeAnnotations,
 } from './contracts';
 import { type Principal, toolResult } from './results';
@@ -32,7 +31,7 @@ const listSavingsGoalsOutputSchema = z.object({
 });
 
 export function registerGoals(
-  server: McpServer,
+  server: ToolRegistrar,
   store: LedgerStore,
   principal: Principal,
   diagnostics?: Diagnostics,
@@ -42,8 +41,8 @@ export function registerGoals(
     {
       description:
         'Create a named savings target with explicit currency and optional deadline (starts at 0 saved; never infer from cash flow).',
-      inputSchema: cachedSchema(createGoalSchema),
-      outputSchema: cachedSchema(goalOutput),
+      inputSchema: createGoalSchema,
+      outputSchema: goalOutput,
       annotations: writeAnnotations,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -61,8 +60,8 @@ export function registerGoals(
     {
       description:
         'List savings goals with explicit allocated saved/remaining amounts and reached flag (not bank balances). Page with nextAfterId.',
-      inputSchema: cachedSchema(planningListSchema),
-      outputSchema: cachedSchema(listSavingsGoalsOutputSchema),
+      inputSchema: planningListSchema,
+      outputSchema: listSavingsGoalsOutputSchema,
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -80,8 +79,8 @@ export function registerGoals(
     {
       description:
         'Record a user-confirmed deposit or withdrawal allocation on one listed goal using current expectedVersion (does not create a ledger entry). Correct via compensating deposit/withdrawal.',
-      inputSchema: cachedSchema(contributeSchema),
-      outputSchema: cachedSchema(goalOutput),
+      inputSchema: contributeSchema,
+      outputSchema: goalOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -99,8 +98,8 @@ export function registerGoals(
     {
       description:
         'Update a listed goal’s name, target, deadline, or active state using current expectedVersion. Currency is immutable; archiving preserves saved balance.',
-      inputSchema: cachedSchema(updateGoalSchema),
-      outputSchema: cachedSchema(goalOutput),
+      inputSchema: updateGoalSchema,
+      outputSchema: goalOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },

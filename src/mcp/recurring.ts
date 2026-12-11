@@ -1,4 +1,3 @@
-import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Diagnostics } from '../diagnostics';
 import {
@@ -19,11 +18,11 @@ import {
   updateRecurring,
 } from '../planning/recurring';
 import {
-  cachedSchema,
   entryOutput,
   ledgerSecurity,
   readAnnotations,
   recurringResponseSchema,
+  type ToolRegistrar,
   writeAnnotations,
 } from './contracts';
 import { type Principal, toolResult } from './results';
@@ -41,7 +40,7 @@ const listRecurringEntriesOutputSchema = z.object({
 });
 
 export function registerRecurring(
-  server: McpServer,
+  server: ToolRegistrar,
   store: LedgerStore,
   principal: Principal,
   diagnostics?: Diagnostics,
@@ -51,8 +50,8 @@ export function registerRecurring(
     {
       description:
         'Create a user-established recurring income/expense schedule (automatic=true by default; automatic=false on user request). Hourly job logs due occurrences as automatic/unverified. No money moves or reminders sent.',
-      inputSchema: cachedSchema(createRecurringEntryInputSchema),
-      outputSchema: cachedSchema(recurringOutput),
+      inputSchema: createRecurringEntryInputSchema,
+      outputSchema: recurringOutput,
       annotations: writeAnnotations,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -70,8 +69,8 @@ export function registerRecurring(
     {
       description:
         'List recurring schedules ordered by nextDate then ID (with Mexico City due flag and needsReview for duplicate-blocked items). Page with nextAfterId + nextAfterDate; filter list_entries by recurringId for payment history.',
-      inputSchema: cachedSchema(listRecurringSchema),
-      outputSchema: cachedSchema(listRecurringEntriesOutputSchema),
+      inputSchema: listRecurringSchema,
+      outputSchema: listRecurringEntriesOutputSchema,
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -89,8 +88,8 @@ export function registerRecurring(
     {
       description:
         'Confirm a user-reported recurring payment: reconcile an automatic entry in place (existingEntryId, expectedEntryVersion, occurrenceDate, actual amount/paidDate), link an existing manual entry, or record and advance nextDate once.',
-      inputSchema: cachedSchema(confirmRecurringSchema),
-      outputSchema: cachedSchema(entryOutput),
+      inputSchema: confirmRecurringSchema,
+      outputSchema: entryOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -108,8 +107,8 @@ export function registerRecurring(
     {
       description:
         'Stop tracking a listed recurring schedule using current expectedVersion (does not cancel merchant billing or delete past entries).',
-      inputSchema: cachedSchema(cancelRecurringSchema),
-      outputSchema: cachedSchema(recurringOutput),
+      inputSchema: cancelRecurringSchema,
+      outputSchema: recurringOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -127,8 +126,8 @@ export function registerRecurring(
     {
       description:
         'Update a listed recurring schedule’s terms, automatic mode, or active status using current expectedVersion. Resuming or enabling automatic requires nextDate today or later; changing nextDate resets the billing anchor.',
-      inputSchema: cachedSchema(updateRecurringSchema),
-      outputSchema: cachedSchema(recurringOutput),
+      inputSchema: updateRecurringSchema,
+      outputSchema: recurringOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -146,8 +145,8 @@ export function registerRecurring(
     {
       description:
         'Skip the listed next unrecorded occurrence (occurrenceDate=nextDate, current expectedVersion) without creating an entry. Delete already auto-recorded entries directly instead of skipping.',
-      inputSchema: cachedSchema(skipRecurringSchema),
-      outputSchema: cachedSchema(recurringOutput),
+      inputSchema: skipRecurringSchema,
+      outputSchema: recurringOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },

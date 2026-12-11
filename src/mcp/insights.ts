@@ -1,4 +1,3 @@
-import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Diagnostics } from '../diagnostics';
 import { currencySchema, restoreEntrySchema } from '../domain/expense';
@@ -22,11 +21,11 @@ import {
 } from '../planning/budgets';
 import {
   budgetResponseSchema,
-  cachedSchema,
   entryOutput,
   ledgerSecurity,
   readAnnotations,
   savedPreferencesResponseSchema,
+  type ToolRegistrar,
   writeAnnotations,
 } from './contracts';
 import { type Principal, toolResult } from './results';
@@ -117,7 +116,7 @@ const backupOutput = z.object({
   nextCursor: z.string().nullable(),
 });
 export function registerInsights(
-  server: McpServer,
+  server: ToolRegistrar,
   store: LedgerStore,
   principal: Principal,
   diagnostics?: Diagnostics,
@@ -127,8 +126,8 @@ export function registerInsights(
     {
       description:
         'Exact category or month breakdown of income/expenses over <=366 inclusive days, with optional prior-period comparison. Currencies stay separate; unverifiedCount marks automatic entries.',
-      inputSchema: cachedSchema(reportSchema),
-      outputSchema: cachedSchema(reportOutput),
+      inputSchema: reportSchema,
+      outputSchema: reportOutput,
       annotations: read,
       _meta: readSecurity,
     },
@@ -146,8 +145,8 @@ export function registerInsights(
     {
       description:
         'Read before/after audit history for one selected entry, recurring schedule, goal, budget, or custom category (including deletions). Page with nextAfterVersion.',
-      inputSchema: cachedSchema(historySchema),
-      outputSchema: cachedSchema(historyOutput),
+      inputSchema: historySchema,
+      outputSchema: historyOutput,
       annotations: read,
       _meta: readSecurity,
     },
@@ -165,8 +164,8 @@ export function registerInsights(
     {
       description:
         'Restore one user-selected deleted entry (list with deleted=only first; supply entryId, expectedVersion, and user match facts). Preserves history/recurring link without advancing schedules.',
-      inputSchema: cachedSchema(restoreEntrySchema),
-      outputSchema: cachedSchema(entryOutput),
+      inputSchema: restoreEntrySchema,
+      outputSchema: entryOutput,
       annotations: write,
       _meta: writeSecurity,
     },
@@ -184,8 +183,8 @@ export function registerInsights(
     {
       description:
         'Read the user-approved default currency (null means ask the user) and version. Timezone is America/Mexico_City.',
-      inputSchema: cachedSchema(empty),
-      outputSchema: cachedSchema(preferencesOutput),
+      inputSchema: empty,
+      outputSchema: preferencesOutput,
       annotations: read,
       _meta: readSecurity,
     },
@@ -203,8 +202,8 @@ export function registerInsights(
     {
       description:
         'Save or clear default currency only on explicit user request (read version first; 0 creates initial preference). Never infer from transactions or country.',
-      inputSchema: cachedSchema(setPreferencesSchema),
-      outputSchema: cachedSchema(savedPreferencesOutput),
+      inputSchema: setPreferencesSchema,
+      outputSchema: savedPreferencesOutput,
       annotations: write,
       _meta: writeSecurity,
     },
@@ -222,8 +221,8 @@ export function registerInsights(
     {
       description:
         'On explicit user request: set or archive (active=false) a YYYY-MM category/currency spending limit using current version (0 for new). No rollovers, alerts, or ledger writes.',
-      inputSchema: cachedSchema(setBudgetSchema),
-      outputSchema: cachedSchema(savedBudgetOutput),
+      inputSchema: setBudgetSchema,
+      outputSchema: savedBudgetOutput,
       annotations: write,
       _meta: writeSecurity,
     },
@@ -241,8 +240,8 @@ export function registerInsights(
     {
       description:
         'Compare monthly category budgets with live recorded expenses (spentAmount includes automatic unverifiedAmount; excludes income/deleted/savings).',
-      inputSchema: cachedSchema(listBudgetsSchema),
-      outputSchema: cachedSchema(budgetsOutput),
+      inputSchema: listBudgetsSchema,
+      outputSchema: budgetsOutput,
       annotations: read,
       _meta: readSecurity,
     },
@@ -260,8 +259,8 @@ export function registerInsights(
     {
       description:
         'Export bounded live pages of any backup dataset (entries, recurring, goals, budgets, preferences, categories, entry_history, planning_history, account_history), following nextCursor until null. Excludes login credentials.',
-      inputSchema: cachedSchema(backupSchema),
-      outputSchema: cachedSchema(backupOutput),
+      inputSchema: backupSchema,
+      outputSchema: backupOutput,
       annotations: read,
       _meta: readSecurity,
     },

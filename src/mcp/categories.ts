@@ -1,4 +1,3 @@
-import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Diagnostics } from '../diagnostics';
 import {
@@ -18,11 +17,11 @@ import {
   updateCategory,
 } from '../planning/categories';
 import {
-  cachedSchema,
   customCategoryResponseSchema,
   ledgerSecurity,
   readAnnotations,
   reclassificationResponseSchema,
+  type ToolRegistrar,
   writeAnnotations,
 } from './contracts';
 import { toolResult, type Principal } from './results';
@@ -39,7 +38,7 @@ const categoryOutput = z.object({
 const destructiveWrite = { ...writeAnnotations, destructiveHint: true };
 
 export function registerCategories(
-  server: McpServer,
+  server: ToolRegistrar,
   store: LedgerStore,
   principal: Principal,
   diagnostics?: Diagnostics,
@@ -49,8 +48,8 @@ export function registerCategories(
     {
       description:
         'List built-in default and custom categories with descriptions (set includeArchived=true for archived ones). Call once when custom categories may exist.',
-      inputSchema: cachedSchema(listCategoriesSchema),
-      outputSchema: cachedSchema(listCategoriesOutput),
+      inputSchema: listCategoriesSchema,
+      outputSchema: listCategoriesOutput,
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -68,8 +67,8 @@ export function registerCategories(
     {
       description:
         'Create a custom category only on explicit user request/confirmation (never silently). Key is an immutable lowercase slug derived from name if omitted; include a concise description.',
-      inputSchema: cachedSchema(createCategorySchema),
-      outputSchema: cachedSchema(categoryOutput),
+      inputSchema: createCategorySchema,
+      outputSchema: categoryOutput,
       annotations: writeAnnotations,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -87,8 +86,8 @@ export function registerCategories(
     {
       description:
         'Rename a custom category, edit its description, or reactivate/archive it on explicit request using listed categoryId and expectedVersion. Key and history stay unchanged; defaults are read-only.',
-      inputSchema: cachedSchema(updateCategorySchema),
-      outputSchema: cachedSchema(categoryOutput),
+      inputSchema: updateCategorySchema,
+      outputSchema: categoryOutput,
       annotations: destructiveWrite,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -106,8 +105,8 @@ export function registerCategories(
     {
       description:
         'Archive a custom category on explicit request using listed categoryId and expectedVersion (retires from new writes while keeping history). Blocked if active recurring schedules use it.',
-      inputSchema: cachedSchema(archiveCategorySchema),
-      outputSchema: cachedSchema(categoryOutput),
+      inputSchema: archiveCategorySchema,
+      outputSchema: categoryOutput,
       annotations: destructiveWrite,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -125,8 +124,8 @@ export function registerCategories(
     {
       description:
         'Atomically move 1–25 explicitly listed live entries (entryId + expectedVersion) to an active category on explicit request/confirmation. Skips entries already in target category.',
-      inputSchema: cachedSchema(reclassifyEntriesSchema),
-      outputSchema: cachedSchema(reclassificationResponseSchema),
+      inputSchema: reclassifyEntriesSchema,
+      outputSchema: reclassificationResponseSchema,
       annotations: destructiveWrite,
       _meta: ledgerSecurity('ledger:write'),
     },

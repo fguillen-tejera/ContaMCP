@@ -2,9 +2,18 @@ import type { CallToolResult } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Diagnostics } from '../diagnostics';
 import { LedgerError } from '../domain/expense';
-import { entryResponseSchema } from './contracts';
+import { entryResponseSchema } from './entry-response';
 
 export type Principal = { userId: string; scopes: readonly string[]; resourceMetadata: string };
+
+const validatedOutputs = new WeakMap<object, z.ZodType>();
+
+export function consumeValidatedOutput(value: unknown, schema: z.ZodType): boolean {
+  if (value === null || typeof value !== 'object' || validatedOutputs.get(value) !== schema)
+    return false;
+  validatedOutputs.delete(value);
+  return true;
+}
 
 export async function toolResult(
   principal: Principal,
@@ -37,6 +46,7 @@ export async function toolResult(
       );
     }
     const output = result.data;
+    validatedOutputs.set(output, outputSchema);
     return { content: [{ type: 'text', text: JSON.stringify(output) }], structuredContent: output };
   } catch (error) {
     if (error instanceof LedgerError) return failure(error.code, error.message, error.details);
