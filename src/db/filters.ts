@@ -1,29 +1,8 @@
-import { eq, gte, isNull, isNotNull, lte, sql, type AnyColumn } from 'drizzle-orm';
+import { eq, gte, isNull, isNotNull, lte, sql } from 'drizzle-orm';
 import { toMinor, type Filter } from '../domain/expense';
+import { normalizeSearchText } from '../expenses/duplicates';
 import { expenses } from './schema';
 
-export function normalizedDescription(column: AnyColumn) {
-  let expression = sql`lower(${column})`;
-  for (const [from, to] of [
-    ['á', 'a'],
-    ['é', 'e'],
-    ['í', 'i'],
-    ['ó', 'o'],
-    ['ú', 'u'],
-    ['ü', 'u'],
-    ['ñ', 'n'],
-    ['Á', 'a'],
-    ['É', 'e'],
-    ['Í', 'i'],
-    ['Ó', 'o'],
-    ['Ú', 'u'],
-    ['Ü', 'u'],
-    ['Ñ', 'n'],
-  ]) {
-    expression = sql`replace(${expression}, ${sql.raw(`'${from}'`)}, ${sql.raw(`'${to}'`)})`;
-  }
-  return expression;
-}
 export function filterConditions(
   ownerId: string,
   filter: Filter,
@@ -46,7 +25,7 @@ export function filterConditions(
     filter.minAmount ? gte(expenses.amountMinor, toMinor(filter.minAmount)) : undefined,
     filter.maxAmount ? lte(expenses.amountMinor, toMinor(filter.maxAmount)) : undefined,
     filter.query
-      ? sql`instr(${normalizedDescription(expenses.description)}, ${filter.query.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()}) > 0`
+      ? sql`instr(${expenses.descriptionNorm}, ${normalizeSearchText(filter.query)}) > 0`
       : undefined,
   ];
 }

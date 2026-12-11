@@ -9,7 +9,13 @@ import {
 } from '../domain/planning';
 import type { LedgerStore } from '../expenses/store';
 import { contributeToGoal, createGoal, listGoals, updateGoal } from '../planning/goals';
-import { goalResponseSchema, ledgerSecurity, readAnnotations, writeAnnotations } from './contracts';
+import {
+  cachedSchema,
+  goalResponseSchema,
+  ledgerSecurity,
+  readAnnotations,
+  writeAnnotations,
+} from './contracts';
 import { type Principal, toolResult } from './results';
 
 const goalOutput = z.object({
@@ -35,9 +41,9 @@ export function registerGoals(
     'create_savings_goal',
     {
       description:
-        'Create a named savings target with explicit currency and optional deadline. Starts at zero saved; never infer contributions from income minus expenses.',
-      inputSchema: createGoalSchema,
-      outputSchema: goalOutput,
+        'Create a named savings target with explicit currency and optional deadline (starts at 0 saved; never infer from cash flow).',
+      inputSchema: cachedSchema(createGoalSchema),
+      outputSchema: cachedSchema(goalOutput),
       annotations: writeAnnotations,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -54,9 +60,9 @@ export function registerGoals(
     'list_savings_goals',
     {
       description:
-        'List savings targets, explicitly allocated saved amounts, remaining amounts, and reached status. These are user allocations, not verified bank balances. Use nextAfterId for pagination; includeInactive includes archived goals.',
-      inputSchema: planningListSchema,
-      outputSchema: listSavingsGoalsOutputSchema,
+        'List savings goals with explicit allocated saved/remaining amounts and reached flag (not bank balances). Page with nextAfterId.',
+      inputSchema: cachedSchema(planningListSchema),
+      outputSchema: cachedSchema(listSavingsGoalsOutputSchema),
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -73,9 +79,9 @@ export function registerGoals(
     'contribute_to_savings_goal',
     {
       description:
-        'Record a user-confirmed deposit allocation or withdrawal against one listed goal using current version. Positive amount in goal currency, explicit calendar date. Does not create an expense or income. Never allocate the same savings to multiple goals without user direction. To correct a contribution, record an audited compensating withdrawal/deposit.',
-      inputSchema: contributeSchema,
-      outputSchema: goalOutput,
+        'Record a user-confirmed deposit or withdrawal allocation on one listed goal using current expectedVersion (does not create a ledger entry). Correct via compensating deposit/withdrawal.',
+      inputSchema: cachedSchema(contributeSchema),
+      outputSchema: cachedSchema(goalOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -92,9 +98,9 @@ export function registerGoals(
     'update_savings_goal',
     {
       description:
-        'Change a listed savings goal name/target/deadline or archive/reactivate with active. Use current version. Currency is immutable; savings remain preserved on archive. This never changes allocated savings or ledger entries.',
-      inputSchema: updateGoalSchema,
-      outputSchema: goalOutput,
+        'Update a listed goal’s name, target, deadline, or active state using current expectedVersion. Currency is immutable; archiving preserves saved balance.',
+      inputSchema: cachedSchema(updateGoalSchema),
+      outputSchema: cachedSchema(goalOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },

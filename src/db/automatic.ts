@@ -29,7 +29,11 @@ export async function publicAutomaticRecordingOwners(binding: D1Database, now: D
         sql`json_extract(${recurringEntries.data}, '$.nextDate') <= ${todayInMexico(now)}`,
       ),
     )
-    .orderBy(sql`json_extract(${recurringEntries.data}, '$.nextDate')`, recurringEntries.id)
+    .groupBy(recurringEntries.ownerId)
+    .orderBy(
+      sql`MIN(json_extract(${recurringEntries.data}, '$.nextDate'))`,
+      sql`MIN(${recurringEntries.id})`,
+    )
     .limit(5);
-  return [...new Set(due.map((row) => row.ownerId))];
+  return due.map((row) => row.ownerId);
 }

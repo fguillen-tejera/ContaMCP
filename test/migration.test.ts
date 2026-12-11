@@ -4,7 +4,7 @@ import { expect, it } from 'vitest';
 import { ledgerStore } from '../src/db/ledger';
 import { requestHash } from '../src/domain/mutation';
 import { createExpenseSchema } from '../src/domain/expense';
-import { createExpense } from '../src/expenses/service';
+import { createExpense, listExpenses } from '../src/expenses/service';
 import { createCategory } from '../src/planning/categories';
 
 it('upgrades a populated pre-income database without changing ledger records or audit snapshots', async () => {
@@ -168,7 +168,18 @@ it('upgrades a populated pre-categories (0008) database preserving budgets, entr
     ),
     env.DB.prepare(
       'INSERT INTO expenses (id, owner_id, description, amount_minor, currency, date, category, version, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    ).bind(expenseId, owner, 'Seguro', 2307400, 'MXN', '2026-10-23', 'bills_services', 1, ts, ts),
+    ).bind(
+      expenseId,
+      owner,
+      'Póliza Seguro',
+      2307400,
+      'MXN',
+      '2026-10-23',
+      'bills_services',
+      1,
+      ts,
+      ts,
+    ),
     env.DB.prepare(
       'INSERT INTO expense_mutations (owner_id, idempotency_key, request_hash, expense_id, version, after_json, prev_hash, entry_hash, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     ).bind(owner, 'exp-key-01', 'hash-exp', expenseId, 1, '{}', null, 'entry-hash-1', ts),
@@ -210,4 +221,23 @@ it('upgrades a populated pre-categories (0008) database preserving budgets, entr
     }),
   );
   expect(created.category).toBe('insurance');
+  // Migration 0010 backfills description_norm so pre-existing accented rows match normalized search.
+  expect((await listExpenses(store, owner, { query: 'poliza' })).expenses.map((e) => e.id)).toEqual(
+    [created.id, expenseId],
+  );
+  // Partial entry_recurring_occurrence index still rejects duplicate occurrences while ignoring NULLs.
+  await env.DB.prepare(
+    `INSERT INTO expenses (id, owner_id, description, description_norm, amount_minor, currency, date, category, recurring_id, occurrence_date, version, created_at, updated_at)
+     VALUES (?, ?, 'Renta', 'renta', 1000, 'MXN', '2026-10-24', 'home', 'rec-1', '2026-10-24', 1, ?, ?)`,
+  )
+    .bind(crypto.randomUUID(), owner, ts, ts)
+    .run();
+  await expect(
+    env.DB.prepare(
+      `INSERT INTO expenses (id, owner_id, description, description_norm, amount_minor, currency, date, category, recurring_id, occurrence_date, version, created_at, updated_at)
+       VALUES (?, ?, 'Renta', 'renta', 1000, 'MXN', '2026-10-24', 'home', 'rec-1', '2026-10-24', 1, ?, ?)`,
+    )
+      .bind(crypto.randomUUID(), owner, ts, ts)
+      .run(),
+  ).rejects.toThrow();
 });

@@ -1,5 +1,5 @@
 import { and, eq, gt, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/d1';
+import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import type { LedgerStore } from '../expenses/store';
 import {
   accountMutations,
@@ -17,9 +17,8 @@ import { formatMinor } from '../domain/expense';
 import type { CustomCategory } from '../domain/category';
 
 export function queryStore(
-  binding: D1Database,
+  db: DrizzleD1Database,
 ): Pick<LedgerStore, 'report' | 'history' | 'exportDataset'> {
-  const db = drizzle(binding);
   return {
     async report(ownerId, input, previousFrom) {
       const period = sql<

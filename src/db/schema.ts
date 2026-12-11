@@ -42,6 +42,7 @@ export const expenses = sqliteTable(
     recurringId: text('recurring_id'),
     occurrenceDate: text('occurrence_date'),
     description: text('description').notNull(),
+    descriptionNorm: text('description_norm').notNull().default(''),
     amountMinor: integer('amount_minor').notNull(),
     currency: text('currency', { enum: ['MXN', 'USD', 'EUR'] }).notNull(),
     date: text('date').notNull(),
@@ -62,11 +63,9 @@ export const expenses = sqliteTable(
       'valid_occurrence',
       sql`(${table.recurringId} IS NULL AND ${table.occurrenceDate} IS NULL) OR (${table.recurringId} IS NOT NULL AND ${table.occurrenceDate} IS NOT NULL)`,
     ),
-    uniqueIndex('entry_recurring_occurrence').on(
-      table.ownerId,
-      table.recurringId,
-      table.occurrenceDate,
-    ),
+    uniqueIndex('entry_recurring_occurrence')
+      .on(table.ownerId, table.recurringId, table.occurrenceDate)
+      .where(sql`${table.recurringId} IS NOT NULL`),
     index('entry_duplicate_lookup').on(table.ownerId, table.type, table.currency, table.date),
     uniqueIndex('expense_owner_id').on(table.ownerId, table.id),
     index('expense_owner_date_id').on(table.ownerId, table.date, table.id),

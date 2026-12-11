@@ -1,6 +1,6 @@
 import { requestHash } from '../domain/mutation';
 import type { Recurring } from '../domain/planning';
-import { requireActiveCategory } from '../planning/categories';
+import { assertActiveCategory, requireActiveCategory } from '../planning/categories';
 import type { LedgerStore, Mutation } from './store';
 import { requireDuplicateConfirmation } from './duplicates';
 import {
@@ -32,14 +32,11 @@ import type { z } from 'zod';
 
 export type { LedgerStore, Mutation } from './store';
 
-async function replay(
-  store: LedgerStore,
-  ownerId: string,
-  key: string,
+function checkReplay(
+  prior: { hash: string; after: Expense } | undefined,
   hash: string,
   expectedType?: Expense['type'],
 ) {
-  const prior = await store.findMutation(ownerId, key);
   // Cached receipts must respect the same entry-type boundary as a fresh lookup.
   if (prior && expectedType && prior.after.type !== expectedType)
     throw new LedgerError('NOT_FOUND', 'Entry not found.');
@@ -50,6 +47,16 @@ async function replay(
     );
   }
   return prior?.after;
+}
+
+async function replay(
+  store: LedgerStore,
+  ownerId: string,
+  key: string,
+  hash: string,
+  expectedType?: Expense['type'],
+) {
+  return checkReplay(await store.findMutation(ownerId, key), hash, expectedType);
 }
 
 export async function commitLedgerMutation(
@@ -114,14 +121,7 @@ export async function commitLedgerMutation(
   }
 }
 
-async function checkCorrectionMatch(
-  store: LedgerStore,
-  ownerId: string,
-  expense: Expense | undefined,
-  match: CorrectionMatch,
-  deleted = false,
-) {
-  const candidates = await store.findCorrectionMatches(ownerId, match, deleted);
+function assertCorrectionMatch(expense: Expense | undefined, candidates: Expense[]) {
   if (candidates.length > 1)
     throw new LedgerError(
       'AMBIGUOUS_TARGET',
@@ -132,6 +132,16 @@ async function checkCorrectionMatch(
       'CONFLICT',
       'The identifying facts no longer select this expense. List again and clarify the target.',
     );
+}
+
+async function checkCorrectionMatch(
+  store: LedgerStore,
+  ownerId: string,
+  expense: Expense | undefined,
+  match: CorrectionMatch,
+  deleted = false,
+) {
+  assertCorrectionMatch(expense, await store.findCorrectionMatches(ownerId, match, deleted));
 }
 
 export async function createExpense(
@@ -149,9 +159,6 @@ export async function createExpense(
   const { type, ...legacyInput } = input;
   const hash =
     context?.hash ?? (await requestHash('create', type === 'expense' ? legacyInput : input));
-  const prior = await replay(store, ownerId, input.idempotencyKey, hash, input.type);
-  if (prior) return prior;
-  await requireActiveCategory(store, ownerId, input.category);
   const minor = toMinor(input.amount).toString();
   const after: Expense = {
     source: context?.automatic ? 'recurring' : 'user',
@@ -171,16 +178,22 @@ export async function createExpense(
     createdAt: now.toISOString(),
     updatedAt: now.toISOString(),
   };
-  requireDuplicateConfirmation(
-    await store.findDuplicates(ownerId, after),
-    input.duplicateConfirmation,
-  );
+  const prepared = await store.prepareCreate(ownerId, {
+    key: input.idempotencyKey,
+    category: input.category,
+    probe: after,
+  });
+  const prior = checkReplay(prepared.prior, hash, input.type);
+  if (prior) return prior;
+  assertActiveCategory(input.category, prepared.category);
+  requireDuplicateConfirmation(prepared.duplicates, input.duplicateConfirmation);
   return commitLedgerMutation(store, {
     ownerId,
     key: input.idempotencyKey,
     hash,
     before: null,
     after,
+    prevHash: null,
     duplicateConfirmation: input.duplicateConfirmation,
     schedule: context?.schedule,
   });
@@ -198,9 +211,16 @@ export async function updateExpense(
     'update',
     matchType === 'expense' ? { ...input, match: legacyMatch } : input,
   );
-  const prior = await replay(store, ownerId, input.idempotencyKey, hash, input.match.type);
+  const prepared = await store.prepareCorrection(ownerId, {
+    key: input.idempotencyKey,
+    expenseId: input.expenseId,
+    expectedVersion: input.expectedVersion,
+    match: input.match,
+    category: input.changes.category,
+  });
+  const prior = checkReplay(prepared.prior, hash, input.match.type);
   if (prior) return prior;
-  const before = await store.findExpense(ownerId, input.expenseId);
+  const before = prepared.expense;
   if (!before || (input.match.type && input.match.type !== before.type))
     throw new LedgerError('NOT_FOUND', 'Entry not found.');
   if (before.deletedAt) {
@@ -209,9 +229,9 @@ export async function updateExpense(
   if (before.version !== input.expectedVersion) {
     throw new LedgerError('CONFLICT', 'Expense changed. List it again before correcting it.');
   }
-  await checkCorrectionMatch(store, ownerId, before, { ...input.match, type: before.type });
+  assertCorrectionMatch(before, prepared.matches);
   if (input.changes.category !== undefined && input.changes.category !== before.category)
-    await requireActiveCategory(store, ownerId, input.changes.category);
+    assertActiveCategory(input.changes.category, prepared.category);
   const minor =
     input.changes.amount === undefined
       ? before.amountMinor
@@ -230,6 +250,7 @@ export async function updateExpense(
     hash,
     before,
     after,
+    prevHash: prepared.prevHash,
     match: { ...input.match, type: before.type },
   });
 }
@@ -246,9 +267,15 @@ export async function deleteExpense(
     'delete',
     matchType === 'expense' ? { ...input, match: legacyMatch } : input,
   );
-  const prior = await replay(store, ownerId, input.idempotencyKey, hash, input.match.type);
+  const prepared = await store.prepareCorrection(ownerId, {
+    key: input.idempotencyKey,
+    expenseId: input.expenseId,
+    expectedVersion: input.expectedVersion,
+    match: input.match,
+  });
+  const prior = checkReplay(prepared.prior, hash, input.match.type);
   if (prior) return prior;
-  const before = await store.findExpense(ownerId, input.expenseId);
+  const before = prepared.expense;
   if (!before || (input.match.type && input.match.type !== before.type))
     throw new LedgerError('NOT_FOUND', 'Entry not found.');
   if (before.deletedAt) {
@@ -257,7 +284,7 @@ export async function deleteExpense(
   if (before.version !== input.expectedVersion) {
     throw new LedgerError('CONFLICT', 'Expense changed. List it again before deleting it.');
   }
-  await checkCorrectionMatch(store, ownerId, before, { ...input.match, type: before.type });
+  assertCorrectionMatch(before, prepared.matches);
   const after: Expense = {
     ...before,
     deletedAt: now.toISOString(),
@@ -270,6 +297,7 @@ export async function deleteExpense(
     hash,
     before,
     after,
+    prevHash: prepared.prevHash,
     match: { ...input.match, type: before.type },
   });
 }
@@ -304,9 +332,16 @@ export async function restoreEntry(
 ) {
   const input = restoreEntrySchema.parse(raw);
   const hash = await requestHash('restore', input);
-  const prior = await replay(store, ownerId, input.idempotencyKey, hash, input.match.type);
+  const prepared = await store.prepareCorrection(ownerId, {
+    key: input.idempotencyKey,
+    expenseId: input.entryId,
+    expectedVersion: input.expectedVersion,
+    match: input.match,
+    deleted: true,
+  });
+  const prior = checkReplay(prepared.prior, hash, input.match.type);
   if (prior) return prior;
-  const before = await store.findExpense(ownerId, input.entryId);
+  const before = prepared.expense;
   if (!before || (input.match.type && input.match.type !== before.type))
     throw new LedgerError('NOT_FOUND', 'Entry not found.');
   if (!before.deletedAt || before.version !== input.expectedVersion)
@@ -315,7 +350,7 @@ export async function restoreEntry(
       'Entry changed or is already live. List deleted entries again.',
     );
   const match = { ...input.match, type: before.type };
-  await checkCorrectionMatch(store, ownerId, before, match, true);
+  assertCorrectionMatch(before, prepared.matches);
   const after = {
     ...before,
     deletedAt: null,
@@ -332,6 +367,7 @@ export async function restoreEntry(
     hash,
     before,
     after,
+    prevHash: prepared.prevHash,
     match,
     restore: true,
     duplicateConfirmation: input.duplicateConfirmation,
@@ -346,7 +382,12 @@ export async function reclassifyEntries(
 ): Promise<ReclassificationResult> {
   const input = reclassifyEntriesSchema.parse(raw);
   const hash = await requestHash('reclassifyEntries', input);
-  const prior = await store.findAccountMutation(ownerId, input.idempotencyKey);
+  const prepared = await store.prepareReclassification(ownerId, {
+    key: input.idempotencyKey,
+    category: input.category,
+    entries: input.entries,
+  });
+  const prior = prepared.prior;
   if (prior) {
     if (prior.hash !== hash || prior.kind !== 'reclassification')
       throw new LedgerError(
@@ -355,12 +396,8 @@ export async function reclassifyEntries(
       );
     return reclassificationResultSchema.parse(prior.after);
   }
-  await requireActiveCategory(store, ownerId, input.category);
-  const existing = await store.findExpensesByIds(
-    ownerId,
-    input.entries.map((item) => item.entryId),
-  );
-  const byId = new Map(existing.map((entry) => [entry.id, entry]));
+  assertActiveCategory(input.category, prepared.category);
+  const byId = new Map(prepared.expenses.map((entry) => [entry.id, entry]));
   const timestamp = now.toISOString();
   const updates: { before: Expense; after: Expense }[] = [];
   const verifiedEntries: { id: string; version: number }[] = [];
@@ -407,6 +444,7 @@ export async function reclassifyEntries(
       result,
       verifiedEntries,
       updates,
+      prevHashes: prepared.prevHashes,
     });
     return result;
   } catch (error) {

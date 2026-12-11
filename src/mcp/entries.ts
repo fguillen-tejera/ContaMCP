@@ -21,6 +21,7 @@ import {
 } from '../expenses/service';
 import type { LedgerStore } from '../expenses/store';
 import {
+  cachedSchema,
   entryExportOutput,
   entryOutput,
   entryResponseSchema,
@@ -61,9 +62,9 @@ export function registerEntries(
     'create_entry',
     {
       description:
-        'Record confirmed income or expense. Explicit type/currency/category, positive decimal amount. Possible duplicates pause saving: ask the user, then acknowledge returned IDs/versions only for a confirmed separate entry. If recurrence is explicit, create the user-established schedule with automatic recording by default and state the recurring behavior; otherwise ask once whether it repeats. If a duplicate candidate is the matching automatic occurrence, reconcile that occurrence after user-reported payment instead of creating another entry. Own-account transfers are not income or expenses.',
-      inputSchema: createEntryInputSchema,
-      outputSchema: entryOutput,
+        'Record one confirmed income or expense (explicit type/currency/category, positive decimal string). Pauses on POSSIBLE_DUPLICATE until user confirms; reconcile matching automatic recurring occurrences via confirm_recurring_payment instead of duplicating.',
+      inputSchema: cachedSchema(createEntryInputSchema),
+      outputSchema: cachedSchema(entryOutput),
       annotations: writeAnnotations,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -80,9 +81,9 @@ export function registerEntries(
     'list_entries',
     {
       description:
-        'Search persisted income and expenses by description substring, amount range, type/date/category/currency and payment status. deleted=only finds records for explicit restoration. Use nextCursor with unchanged filters. Read first before corrections or payment linking.',
-      inputSchema: listExpenseSchema,
-      outputSchema: listEntriesOutputSchema,
+        'List persisted income/expenses by description substring, amount range, type, date, category, currency, or paymentStatus (deleted=only for restoration). Page with nextCursor and unchanged filters.',
+      inputSchema: cachedSchema(listExpenseSchema),
+      outputSchema: cachedSchema(listEntriesOutputSchema),
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -102,9 +103,9 @@ export function registerEntries(
     'update_entry',
     {
       description:
-        'Correct a user-identified income or expense. List first; match facts must come from the user. Multiple matches are rejected. Use current expectedVersion and retry key. Type cannot be changed: delete/recreate a misclassified entry after confirmation.',
-      inputSchema: updateEntrySchema,
-      outputSchema: entryOutput,
+        'Update one user-identified income or expense using listed entryId, expectedVersion, and user-provided match facts. Multiple matches are rejected. Type is immutable (delete and recreate after confirmation).',
+      inputSchema: cachedSchema(updateEntrySchema),
+      outputSchema: cachedSchema(entryOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -129,9 +130,9 @@ export function registerEntries(
     'delete_entry',
     {
       description:
-        'Soft-delete an explicitly user-confirmed income or expense. List first and supply exact identifying facts and expectedVersion. Retains audit history. Deleting a recurring payment does not reopen its schedule occurrence.',
-      inputSchema: deleteEntrySchema,
-      outputSchema: entryOutput,
+        'Soft-delete one user-confirmed income or expense using listed entryId, expectedVersion, and user-provided match facts. Preserves audit history and does not reopen a recurring occurrence.',
+      inputSchema: cachedSchema(deleteEntrySchema),
+      outputSchema: cachedSchema(entryOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -155,9 +156,9 @@ export function registerEntries(
     'get_cash_flow',
     {
       description:
-        'Exact recorded income, expenses, and net by currency with inclusive date/category filters. Includes automatically recorded charges; unverifiedCount identifies entries not yet confirmed by the user. paymentStatus can filter them. Net is income minus expenses, not an account balance, net worth, or saved money. Excludes future recurring expectations and savings allocations.',
-      inputSchema: getCashFlowInputSchema,
-      outputSchema: getCashFlowOutputSchema,
+        'Exact recorded income, expenses, and net by currency with inclusive filters. Includes automatic charges (unverifiedCount; filterable via paymentStatus). Not an account balance, net worth, or savings.',
+      inputSchema: cachedSchema(getCashFlowInputSchema),
+      outputSchema: cachedSchema(getCashFlowOutputSchema),
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -174,9 +175,9 @@ export function registerEntries(
     'export_entries',
     {
       description:
-        'Export a bounded page of income and expenses including deleted records as JSON or CSV. Follow nextCursor until null; count is the current page count. Live pages are not a frozen snapshot. Use export_backup for schedules, goals, budgets, preferences and original history.',
-      inputSchema: exportSchema,
-      outputSchema: entryExportOutput,
+        'Export a bounded live page of income and expenses (including deleted) as JSON or CSV. Follow nextCursor until null; use export_backup for all datasets and history.',
+      inputSchema: cachedSchema(exportSchema),
+      outputSchema: cachedSchema(entryExportOutput),
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },

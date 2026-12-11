@@ -20,6 +20,7 @@ import {
 } from '../expenses/service';
 import type { LedgerStore } from '../expenses/store';
 import {
+  cachedSchema,
   entryResponseSchema,
   expenseExportOutput,
   readAnnotations,
@@ -68,9 +69,9 @@ export function registerExpenses(
     'create_expense',
     {
       description:
-        'Record one confirmed expense for the signed-in user. Amount is a positive decimal string; currency and category are required. Infer the closest category when confident and ask the user when torn between two. Omitted date means today in Mexico City. Reuse the same idempotency key only for retries.',
-      inputSchema: createExpenseInputSchema,
-      outputSchema: expenseOutput,
+        'Legacy expense-only write: record one confirmed expense (positive decimal amount, required currency/category; omitted date = today in Mexico City).',
+      inputSchema: cachedSchema(createExpenseInputSchema),
+      outputSchema: cachedSchema(expenseOutput),
       annotations: writeAnnotations,
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read', 'expenses:write'] }] },
     },
@@ -89,9 +90,9 @@ export function registerExpenses(
     'list_expenses',
     {
       description:
-        'Search persisted expenses by description substring and amount range, newest date first. Date and amount filters are inclusive. Use nextCursor with the same filters for another bounded page; never use conversation memory as the ledger.',
-      inputSchema: listExpensesInputSchema,
-      outputSchema: listExpensesOutputSchema,
+        'Legacy expense-only read: search persisted expenses newest date first with inclusive date/amount filters and nextCursor pagination.',
+      inputSchema: cachedSchema(listExpensesInputSchema),
+      outputSchema: cachedSchema(listExpensesOutputSchema),
       annotations: readAnnotations,
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read'] }] },
     },
@@ -108,9 +109,9 @@ export function registerExpenses(
     'update_expense',
     {
       description:
-        'Correct only an expense unambiguously identified by the user. List first. Supply match with existing-record facts the USER provided or confirmed; never copy distinguishing facts from an arbitrarily chosen candidate. The server rejects multiple matching records even with a valid expenseId. Ask for distinguishing facts on AMBIGUOUS_TARGET or missing context; do not guess recency, list order, currency or prior amount. An exact user-confirmed description/date/old amount can disambiguate without an extra confirmation. Use the selected ID and expectedVersion from the list. Audited. Retry identical input/key.',
-      inputSchema: updateExpenseSchema,
-      outputSchema: expenseOutput,
+        'Legacy expense-only update: correct one user-identified expense using listed expenseId, expectedVersion, and user-provided match facts (multiple matches are rejected).',
+      inputSchema: cachedSchema(updateExpenseSchema),
+      outputSchema: cachedSchema(expenseOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read', 'expenses:write'] }] },
     },
@@ -132,9 +133,9 @@ export function registerExpenses(
     'delete_expense',
     {
       description:
-        'Soft-delete one expense unambiguously identified by the user. List first. Supply match with existing-record facts the USER provided or confirmed; the server rejects multiple matching records even with a valid expenseId. Use the selected ID and expectedVersion from the list. The record is removed from lists and totals but kept in the audit history; restore_entry can undo an explicitly selected deletion, so confirm the user truly wants it gone before calling. Audited. Retry identical input/key.',
-      inputSchema: deleteExpenseSchema,
-      outputSchema: expenseOutput,
+        'Legacy expense-only delete: soft-delete one user-confirmed expense using listed expenseId, expectedVersion, and user-provided match facts (audit history retained; undoable via restore_entry).',
+      inputSchema: cachedSchema(deleteExpenseSchema),
+      outputSchema: cachedSchema(expenseOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read', 'expenses:write'] }] },
     },
@@ -156,9 +157,9 @@ export function registerExpenses(
     'get_expense_summary',
     {
       description:
-        'Calculate exact totals from recorded expenses, including automatic charges, grouped by currency. unverifiedCount reports automatically recorded entries awaiting confirmation. Inclusive date range and category/currency filters; an empty totals array means no matches. Never sum different currencies.',
-      inputSchema: getExpenseSummaryInputSchema,
-      outputSchema: getExpenseSummaryOutputSchema,
+        'Legacy expense-only totals grouped by currency with inclusive filters (includes automatic charges via unverifiedCount). Never sum across currencies.',
+      inputSchema: cachedSchema(getExpenseSummaryInputSchema),
+      outputSchema: cachedSchema(getExpenseSummaryOutputSchema),
       annotations: readAnnotations,
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read'] }] },
     },
@@ -175,9 +176,9 @@ export function registerExpenses(
     'export_expenses',
     {
       description:
-        'Export a bounded page of expenses, including soft-deleted records, as JSON or CSV. count is this page count; follow nextCursor until null with the same format. CSV is generated by the server. Live pages are not a frozen snapshot. Use export_backup with ledger permission for all financial data and history.',
-      inputSchema: exportSchema,
-      outputSchema: expenseExportOutput,
+        'Legacy expense-only export: bounded live page of expenses (including deleted) as JSON or CSV. Follow nextCursor until null.',
+      inputSchema: cachedSchema(exportSchema),
+      outputSchema: cachedSchema(expenseExportOutput),
       annotations: readAnnotations,
       _meta: { securitySchemes: [{ type: 'oauth2', scopes: ['expenses:read'] }] },
     },

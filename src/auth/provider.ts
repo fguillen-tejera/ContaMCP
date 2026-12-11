@@ -122,11 +122,12 @@ async function authorizationPage(
   emailSignIn: boolean,
   signInFailed = false,
   priorHeaders?: Headers,
+  chatGptConnection?: boolean,
 ) {
   const details = await oauth.describeConsent(request);
   const callbackOrigin = new URL(request.redirectUri).origin;
-  const chatGptConnection = await isChatGptConnection(oauth, request);
-  const platformReturn = chatGptConnection ? ' https://platform.openai.com' : '';
+  const isChatGpt = chatGptConnection ?? (await isChatGptConnection(oauth, request));
+  const platformReturn = isChatGpt ? ' https://platform.openai.com' : '';
   const styleNonce = crypto.randomUUID();
   const consent = await oauth.beginConsent(request);
   for (const cookie of priorHeaders?.getSetCookie() ?? [])
@@ -140,7 +141,7 @@ async function authorizationPage(
   return new Response(
     consentPage(details, consent.handle, styleNonce, {
       english,
-      chatGptConnection,
+      chatGptConnection: isChatGpt,
       emailSignIn,
       signInFailed,
     }),
@@ -189,9 +190,11 @@ authRoutes.get('/authorize', async (c) => {
       description: 'Request read access or matching read and write access.',
     });
   const emailSignIn = firebaseConfig(c.env) !== undefined;
+  let chatGptConnection: boolean | undefined;
   // Both methods must stay reachable from a fresh connection, without a separate setup visit.
   if (!emailSignIn) {
-    if (await isChatGptConnection(oauth, request)) return startGoogleSignIn(oauth, request, config);
+    chatGptConnection = await isChatGptConnection(oauth, request);
+    if (chatGptConnection) return startGoogleSignIn(oauth, request, config);
     const remember = await rememberedConsent(config.clientSecret, c.env.APP_ORIGIN);
     if (await oauth.isConsentRemembered(c.req.raw, request, remember))
       return startGoogleSignIn(oauth, request, config);
@@ -201,6 +204,9 @@ authRoutes.get('/authorize', async (c) => {
     request,
     /^en\b/i.test(c.req.header('Accept-Language') ?? ''),
     emailSignIn,
+    false,
+    undefined,
+    chatGptConnection,
   );
 });
 authRoutes.post('/authorize', async (c) => {
@@ -314,7 +320,7 @@ export function oauthOptions(env: AppEnv): OAuthProviderOptions<AppEnv> {
       env.DIAGNOSTICS?.report('oauth_rejected');
       return Response.json({ error: code }, { status, headers });
     },
-    accessTokenTTL: 900,
+    accessTokenTTL: 3600,
     refreshTokenTTL: 604_800,
     scopesSupported: scopes,
     // The combined provider uses this for discovery/challenges; handlers enforce each operation.

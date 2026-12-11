@@ -59,6 +59,12 @@ async function handleRequest(request: Request, env: AppEnv, ctx: ExecutionContex
   const browserOrigin = request.headers.get('Origin');
   if (browserOrigin && browserOrigin !== origin.origin)
     return Response.json({ error: 'untrusted_origin' }, { status: 403 });
+  if (url.pathname === '/health' && (request.method === 'GET' || request.method === 'HEAD')) {
+    return new Response(
+      request.method === 'HEAD' ? null : JSON.stringify({ status: 'ok', service: 'contamcp' }),
+      { headers: { 'Content-Type': 'application/json; charset=UTF-8' } },
+    );
+  }
   if (url.pathname === '/.well-known/openai-apps-challenge') {
     if (request.method !== 'GET' && request.method !== 'HEAD')
       return new Response(null, { status: 405, headers: { Allow: 'GET, HEAD' } });
@@ -145,8 +151,8 @@ export default {
     secured.headers.set('Cache-Control', 'no-store');
     // no-referrer makes native form POSTs send Origin: null, blocking consent.
     const isConsentPage =
-      new URL(request.url).pathname === '/authorize' &&
-      response.headers.get('Content-Type')?.startsWith('text/html');
+      Boolean(response.headers.get('Content-Type')?.startsWith('text/html')) &&
+      new URL(request.url).pathname === '/authorize';
     secured.headers.set('Referrer-Policy', isConsentPage ? 'strict-origin' : 'no-referrer');
     secured.headers.set('X-Content-Type-Options', 'nosniff');
     secured.headers.set('X-Request-Id', diagnostic.requestId);
