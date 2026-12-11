@@ -1,5 +1,5 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/d1';
+import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import {
   customCategorySchema,
   isDefaultCategory,
@@ -27,8 +27,7 @@ function asCategory(row: typeof userCategories.$inferSelect) {
   return customCategorySchema.parse(rest);
 }
 
-export function accountStore(binding: D1Database): AccountStore {
-  const db = drizzle(binding);
+export function accountStore(db: DrizzleD1Database): AccountStore {
   return {
     async findBudget(ownerId, key) {
       const row = await db

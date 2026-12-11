@@ -1,3 +1,4 @@
+import type { StandardSchemaWithJSON } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { customCategorySchema } from '../domain/category';
 import { categorySchema, expenseSchema } from '../domain/expense';
@@ -6,6 +7,52 @@ import { goalSchema, recurringSchema } from '../domain/planning';
 import { entryResponseSchema } from './entry-response';
 
 export { entryResponseSchema };
+
+const cachedToolSchemas = new WeakMap<object, StandardSchemaWithJSON>();
+
+function jsonSchemaCacheKey(options: { target: string; libraryOptions?: Record<string, unknown> }) {
+  return options.libraryOptions
+    ? `${options.target}:${JSON.stringify(options.libraryOptions)}`
+    : options.target;
+}
+
+// Memoize pure Zod-to-JSON-Schema output across per-request McpServer instances.
+export function cachedSchema<T extends z.ZodType>(
+  schema: T,
+): StandardSchemaWithJSON<z.input<T>, z.output<T>> {
+  const existing = cachedToolSchemas.get(schema);
+  if (existing) return existing as StandardSchemaWithJSON<z.input<T>, z.output<T>>;
+  const std = schema['~standard'];
+  const inputCache = new Map<string, Record<string, unknown>>();
+  const outputCache = new Map<string, Record<string, unknown>>();
+  const wrapped: StandardSchemaWithJSON<z.input<T>, z.output<T>> = {
+    '~standard': {
+      ...std,
+      jsonSchema: {
+        input(options) {
+          const key = jsonSchemaCacheKey(options);
+          let json = inputCache.get(key);
+          if (!json) {
+            json = std.jsonSchema.input(options);
+            inputCache.set(key, json);
+          }
+          return json;
+        },
+        output(options) {
+          const key = jsonSchemaCacheKey(options);
+          let json = outputCache.get(key);
+          if (!json) {
+            json = std.jsonSchema.output(options);
+            outputCache.set(key, json);
+          }
+          return json;
+        },
+      },
+    },
+  };
+  cachedToolSchemas.set(schema, wrapped);
+  return wrapped;
+}
 
 export const readAnnotations = {
   readOnlyHint: true,

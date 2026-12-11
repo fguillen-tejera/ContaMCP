@@ -18,6 +18,7 @@ import {
   updateCategory,
 } from '../planning/categories';
 import {
+  cachedSchema,
   customCategoryResponseSchema,
   ledgerSecurity,
   readAnnotations,
@@ -47,9 +48,9 @@ export function registerCategories(
     'list_categories',
     {
       description:
-        "List built-in default categories and the signed-in user's custom categories with their descriptions. Call once in a conversation before categorizing when custom categories may exist. Custom category descriptions clarify what belongs in each category. Set includeArchived=true to inspect archived custom categories.",
-      inputSchema: listCategoriesSchema,
-      outputSchema: listCategoriesOutput,
+        'List built-in default and custom categories with descriptions (set includeArchived=true for archived ones). Call once when custom categories may exist.',
+      inputSchema: cachedSchema(listCategoriesSchema),
+      outputSchema: cachedSchema(listCategoriesOutput),
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -66,9 +67,9 @@ export function registerCategories(
     'create_category',
     {
       description:
-        'Create a user-defined custom category only when explicitly requested or after the user confirms a suggestion. Never auto-create categories silently. key is an immutable lowercase slug (derived from name when omitted); name and description can be updated later. Include a concise description explaining what belongs in the category to improve future categorization. Audited and retry-safe.',
-      inputSchema: createCategorySchema,
-      outputSchema: categoryOutput,
+        'Create a custom category only on explicit user request/confirmation (never silently). Key is an immutable lowercase slug derived from name if omitted; include a concise description.',
+      inputSchema: cachedSchema(createCategorySchema),
+      outputSchema: cachedSchema(categoryOutput),
       annotations: writeAnnotations,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -85,9 +86,9 @@ export function registerCategories(
     'update_category',
     {
       description:
-        'Rename a custom category, edit its description, or reactivate an archived category only on explicit user request. List categories first and supply categoryId and current expectedVersion. Built-in default categories cannot be edited. Renaming preserves the immutable key and all historical entries, budgets, and audit history. Audited and retry-safe.',
-      inputSchema: updateCategorySchema,
-      outputSchema: categoryOutput,
+        'Rename a custom category, edit its description, or reactivate/archive it on explicit request using listed categoryId and expectedVersion. Key and history stay unchanged; defaults are read-only.',
+      inputSchema: cachedSchema(updateCategorySchema),
+      outputSchema: cachedSchema(categoryOutput),
       annotations: destructiveWrite,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -104,9 +105,9 @@ export function registerCategories(
     'archive_category',
     {
       description:
-        'Archive a custom category only on explicit user request, retiring it from new entries, budgets, and schedules without losing historical data or reports. List categories first and supply categoryId and current expectedVersion. Built-in default categories cannot be archived. Blocked if active recurring schedules still use the category; update or pause those schedules first. Audited and retry-safe.',
-      inputSchema: archiveCategorySchema,
-      outputSchema: categoryOutput,
+        'Archive a custom category on explicit request using listed categoryId and expectedVersion (retires from new writes while keeping history). Blocked if active recurring schedules use it.',
+      inputSchema: cachedSchema(archiveCategorySchema),
+      outputSchema: cachedSchema(categoryOutput),
       annotations: destructiveWrite,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -123,9 +124,9 @@ export function registerCategories(
     'reclassify_entries',
     {
       description:
-        "Move 1 to 25 explicitly listed live entries to an active default or custom category in one atomic audited batch. List matching entries first, confirm the target set with the user unless explicitly requested, and supply every selected entryId and current expectedVersion. Entries already in the target category are skipped. Preserves each entry's audit history. Retry with the same key and identical input.",
-      inputSchema: reclassifyEntriesSchema,
-      outputSchema: reclassificationResponseSchema,
+        'Atomically move 1–25 explicitly listed live entries (entryId + expectedVersion) to an active category on explicit request/confirmation. Skips entries already in target category.',
+      inputSchema: cachedSchema(reclassifyEntriesSchema),
+      outputSchema: cachedSchema(reclassificationResponseSchema),
       annotations: destructiveWrite,
       _meta: ledgerSecurity('ledger:write'),
     },

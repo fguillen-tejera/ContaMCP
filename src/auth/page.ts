@@ -1,7 +1,13 @@
 import { Buffer } from 'node:buffer';
 import dmSans from './assets/dm-sans-latin.woff2.bin';
 
-const font = Buffer.from(dmSans).toString('base64');
+let encodedFont: string | undefined;
+
+function embeddedFont(): string {
+  // Defer base64 encoding so /mcp, /health, and scheduled cold starts never touch font bytes.
+  encodedFont ??= Buffer.from(dmSans).toString('base64');
+  return encodedFont;
+}
 
 export const escapeHtml = (value: string) =>
   value.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`);
@@ -15,7 +21,7 @@ export function authPage(title: string, content: string, english: boolean, nonce
 <style nonce="${escapeHtml(nonce)}">
 @font-face {
   font-family: 'DM Sans';
-  src: url('data:font/woff2;base64,${font}') format('woff2');
+  src: url('data:font/woff2;base64,${embeddedFont()}') format('woff2');
   font-weight: 400 750;
   font-display: swap;
 }

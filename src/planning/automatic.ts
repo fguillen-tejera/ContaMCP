@@ -5,14 +5,12 @@ import { createExpense } from '../expenses/service';
 import type { LedgerStore } from '../expenses/store';
 import { commitPlanMutation } from './mutations';
 
-export async function recordAutomaticOccurrence(
+async function recordLoadedOccurrence(
   store: LedgerStore,
   ownerId: string,
-  recurringId: string,
-  now = new Date(),
+  before: Recurring,
+  now: Date,
 ) {
-  const before = await store.findRecurring(ownerId, recurringId);
-  if (!before) throw new LedgerError('NOT_FOUND', 'Recurring entry not found.');
   if (
     !before.active ||
     !before.automatic ||
@@ -21,7 +19,7 @@ export async function recordAutomaticOccurrence(
   )
     throw new LedgerError('CONFLICT', 'Recurring entry is not eligible for automatic recording.');
   const hash = await requestHash('automaticOccurrence', {
-    recurringId,
+    recurringId: before.id,
     occurrenceDate: before.nextDate,
   });
   const after: Recurring = {
@@ -45,6 +43,17 @@ export async function recordAutomaticOccurrence(
     now,
     { schedule: { before, after }, hash, automatic: true },
   );
+}
+
+export async function recordAutomaticOccurrence(
+  store: LedgerStore,
+  ownerId: string,
+  recurringId: string,
+  now = new Date(),
+) {
+  const before = await store.findRecurring(ownerId, recurringId);
+  if (!before) throw new LedgerError('NOT_FOUND', 'Recurring entry not found.');
+  return recordLoadedOccurrence(store, ownerId, before, now);
 }
 
 async function requireReview(store: LedgerStore, ownerId: string, before: Recurring, now: Date) {
@@ -109,7 +118,7 @@ export async function recordDueOccurrences(
         found = true;
         attempts++;
         try {
-          await recordAutomaticOccurrence(store, ownerId, recurring.id, now);
+          await recordLoadedOccurrence(store, ownerId, recurring, now);
           result.recorded++;
         } catch (error) {
           if (error instanceof LedgerError && error.code === 'POSSIBLE_DUPLICATE') {

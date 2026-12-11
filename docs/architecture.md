@@ -154,7 +154,8 @@ Search/report/history/export services remain transport-independent. Reports perf
 SQL query for current/previous periods; amount bounds use integer cents and search parameters remain
 bound. All list/export pages are bounded. Exports use the owner/creation-date/ID index, with explicit
 live-page consistency; they do not promise a cross-request snapshot. New modules reuse immutable
-schemas at module scope while all server instances and principal closures remain request-local.
+schemas and memoized Standard JSON Schema outputs at module scope while all server instances and
+principal closures remain request-local.
 
 `monthly_budgets` has one owner/month/category/currency row; `user_preferences` has one owner-approved
 currency default. `account_mutations` preserves their before/after snapshots and owner/key retry

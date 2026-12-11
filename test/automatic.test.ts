@@ -78,10 +78,36 @@ describe('automatic recurring recording', () => {
     const query = await env.DB.prepare(`EXPLAIN QUERY PLAN SELECT owner_id FROM recurring_entries
       WHERE json_extract(data, '$.active') = 1 AND json_extract(data, '$.automatic') = 1
       AND COALESCE(json_extract(data, '$.needsReview'), 0) = 0
-      AND json_extract(data, '$.nextDate') <= ? ORDER BY json_extract(data, '$.nextDate'), id LIMIT 5`)
+      AND json_extract(data, '$.nextDate') <= ?
+      GROUP BY owner_id
+      ORDER BY MIN(json_extract(data, '$.nextDate')), MIN(id)
+      LIMIT 5`)
       .bind('2026-10-24')
       .all<{ detail: string }>();
     expect(query.results.some((row) => row.detail.includes('recurring_automatic_due'))).toBe(true);
+  });
+
+  it('prevents one public owner with many overdue schedules from starving other owners', async () => {
+    const { env, user: heavy, store } = await account();
+    const second = await principal(env);
+    for (let i = 1; i <= 6; i++) {
+      await createRecurring(
+        store,
+        heavy.userId,
+        input({ description: `Synthetic backlog ${i}`, firstDate: `2026-10-0${i}` }),
+        now,
+      );
+    }
+    await createRecurring(
+      store,
+      second.userId,
+      input({ description: 'Synthetic second owner', firstDate: '2026-10-24' }),
+      now,
+    );
+    expect(await publicAutomaticRecordingOwners(env.DB, now)).toEqual([
+      heavy.userId,
+      second.userId,
+    ]);
   });
   it('reuses calendar formatting without caching the date across midnight or year boundaries', () => {
     expect(

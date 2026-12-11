@@ -10,6 +10,7 @@ import { SignJWT, exportJWK, generateKeyPair } from 'jose';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { type AppEnv, oauthOptions } from '../src/auth/provider';
+import { rememberedConsent } from '../src/auth/approvals';
 import { googleSubject } from '../src/auth/google';
 import { isChatGptConnection } from '../src/auth/chatgpt';
 import { bindings, connect, dispatch, expenseInput, principal } from './helpers';
@@ -971,5 +972,15 @@ describe('OAuth and verified Google identity', () => {
         )
       ).status,
     ).toBe(413);
+  });
+
+  it('memoizes remembered-consent HKDF derivation per secret and origin and rotates on change', async () => {
+    const first = await rememberedConsent('secret-a', 'https://example.invalid');
+    const second = await rememberedConsent('secret-a', 'https://example.invalid');
+    const rotated = await rememberedConsent('secret-b', 'https://example.invalid');
+    const otherOrigin = await rememberedConsent('secret-a', 'https://other.invalid');
+    expect(second).toBe(first);
+    expect(rotated.secret).not.toBe(first.secret);
+    expect(otherOrigin.secret).not.toBe(first.secret);
   });
 });

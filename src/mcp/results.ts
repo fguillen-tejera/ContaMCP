@@ -50,23 +50,23 @@ export async function toolResult(
   }
 }
 
+const failureDetailsSchema = z.object({
+  candidates: z.array(entryResponseSchema).optional(),
+  blockingRecurring: z
+    .array(
+      z
+        .object({
+          id: z.uuid(),
+          description: z.string(),
+          nextDate: z.string(),
+        })
+        .strip(),
+    )
+    .optional(),
+});
+
 function failure(code: string, message: string, details?: Record<string, unknown>): CallToolResult {
-  const parsed = z
-    .object({
-      candidates: z.array(entryResponseSchema).optional(),
-      blockingRecurring: z
-        .array(
-          z
-            .object({
-              id: z.uuid(),
-              description: z.string(),
-              nextDate: z.string(),
-            })
-            .strip(),
-        )
-        .optional(),
-    })
-    .safeParse(details ?? {});
+  const parsed = failureDetailsSchema.safeParse(details ?? {});
   const output = { error: { code, message, ...(parsed.success ? parsed.data : {}) } };
   return {
     isError: true,

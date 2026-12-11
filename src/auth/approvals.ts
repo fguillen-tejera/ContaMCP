@@ -2,10 +2,14 @@ import type { RememberConsentOptions } from '@cloudflare/workers-oauth-provider'
 
 export const CONSENT_REMEMBER_DAYS = 30;
 
+let cachedConsent: { secret: string; origin: string; options: RememberConsentOptions } | undefined;
+
 export async function rememberedConsent(
   secret: string,
   origin: string,
 ): Promise<RememberConsentOptions> {
+  if (cachedConsent && cachedConsent.secret === secret && cachedConsent.origin === origin)
+    return cachedConsent.options;
   const encoder = new TextEncoder();
   const key = await crypto.subtle.importKey('raw', encoder.encode(secret), 'HKDF', false, [
     'deriveBits',
@@ -21,10 +25,12 @@ export async function rememberedConsent(
     key,
     256,
   );
-  return {
+  const options: RememberConsentOptions = {
     secret: Array.from(new Uint8Array(derived), (byte) => byte.toString(16).padStart(2, '0')).join(
       '',
     ),
     maxAgeSeconds: CONSENT_REMEMBER_DAYS * 86_400,
   };
+  cachedConsent = { secret, origin, options };
+  return options;
 }

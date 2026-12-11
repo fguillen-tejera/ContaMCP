@@ -40,7 +40,7 @@ compatibility with old Worker versions. Code rollback cannot undo SQL or restore
 
 - Closed subject allowlist in staging, HTTPS canonical host and strict browser Origin checking.
 - Google and downstream OAuth S256 PKCE; signed Google ID-token verification and audience-bound MCP
-  credentials. Fifteen-minute access tokens, seven-day refresh grants. Google tokens are not persisted.
+  credentials. Sixty-minute access tokens, seven-day refresh grants. Google tokens are not persisted.
 - Bounded 16 KiB request bodies and 100-record list pages. No automatic retry that changes mutation keys.
 - Rate bindings: OAuth aggregate 20 requests/minute/location; MCP ingress aggregate and each verified
   user 120 requests/minute/location. Authentication precedes the user-key limiter. Failures return
@@ -163,8 +163,8 @@ initialization, discovery, token exchanges and refresh. That is roughly 200 base
 plus index writes, well below ledger row quotas for a small database. Token verification performs KV
 reads per authenticated request; initial login uses consent/upstream/client/grant/token writes and
 cleanup deletes. Estimate fewer than a few hundred OAuth writes/day for a few logins and a few hours
-of activity per tester, then verify dashboard counts. Continuously refreshing every fifteen minutes
-across many devices/clients can exceed 1,000 KV writes/day; public DCR abuse can do so as well.
+of activity per tester, then verify dashboard counts. Continuously refreshing every hour
+across many devices/clients can still approach 1,000 KV writes/day; public DCR abuse can do so as well.
 The limiter is not a daily budget, and quotas are shared with other account projects.
 
 Expected incremental hosting charge is $0 **if the account stays on Free and remains within limits**.
@@ -205,7 +205,7 @@ old scheduled trigger must also be removed or reviewed. Measure hosted Cron CPU 
 ## Export and configuration safety
 
 Entry exports now return at most 100 records per page; consumers must follow every `nextCursor`.
-Use all eight `export_backup` datasets to include planning/configuration and original receipts.
+Use all nine `export_backup` datasets to include planning/configuration and original receipts.
 These are live reads. Pause user and automatic writes for a consistent cross-dataset backup; no
 automatic import/restore is implemented. See [ledger UX contracts](ledger-ux.md). Budget/preference
 state and `account_mutations` are authoritative and must be restored together, just like ledger

@@ -20,13 +20,11 @@ import { LedgerError } from '../domain/expense';
 import { requestHash } from '../domain/mutation';
 import type { AccountMutation, AccountStore } from './account-store';
 
-export async function requireActiveCategory(
-  store: Pick<AccountStore, 'findCategoryByKey'>,
-  ownerId: string,
+export function assertActiveCategory(
   categoryKey: string,
-): Promise<void> {
+  custom: CustomCategory | undefined,
+): void {
   if (isDefaultCategory(categoryKey)) return;
-  const custom = await store.findCategoryByKey(ownerId, categoryKey);
   if (!custom)
     throw new LedgerError(
       'INVALID_INPUT',
@@ -37,6 +35,15 @@ export async function requireActiveCategory(
       'CONFLICT',
       'Category is archived. Choose an active category or reactivate it first.',
     );
+}
+
+export async function requireActiveCategory(
+  store: Pick<AccountStore, 'findCategoryByKey'>,
+  ownerId: string,
+  categoryKey: string,
+): Promise<void> {
+  if (isDefaultCategory(categoryKey)) return;
+  assertActiveCategory(categoryKey, await store.findCategoryByKey(ownerId, categoryKey));
 }
 
 async function replay(store: AccountStore, ownerId: string, key: string, hash: string) {

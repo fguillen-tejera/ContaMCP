@@ -6,30 +6,32 @@ export type DuplicateProbe = Pick<
 >;
 export type DuplicateAcknowledgement = { id: string; version: number };
 
+const DUPLICATE_STOP_WORDS = new Set([
+  'del',
+  'los',
+  'las',
+  'por',
+  'para',
+  'con',
+  'una',
+  'the',
+  'for',
+  'pago',
+  'gasto',
+  'ingreso',
+  'payment',
+]);
+
+export function normalizeSearchText(value: string): string {
+  return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
 export function duplicateTokens(description: string): string[] {
-  const stop = new Set([
-    'del',
-    'los',
-    'las',
-    'por',
-    'para',
-    'con',
-    'una',
-    'the',
-    'for',
-    'pago',
-    'gasto',
-    'ingreso',
-    'payment',
-  ]);
   return [
     ...new Set(
-      description
-        .normalize('NFD')
-        .replace(/\p{M}/gu, '')
-        .toLowerCase()
+      normalizeSearchText(description)
         .split(/[^a-z0-9]+/)
-        .filter((token) => token.length >= 3 && !stop.has(token)),
+        .filter((token) => token.length >= 3 && !DUPLICATE_STOP_WORDS.has(token)),
     ),
   ].slice(0, 12);
 }

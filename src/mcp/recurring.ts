@@ -19,6 +19,7 @@ import {
   updateRecurring,
 } from '../planning/recurring';
 import {
+  cachedSchema,
   entryOutput,
   ledgerSecurity,
   readAnnotations,
@@ -49,9 +50,9 @@ export function registerRecurring(
     'create_recurring_entry',
     {
       description:
-        'Create a user-established recurring income/expense. Automatic recording on billing dates is the default; ask only for missing amount/currency/frequency/first billing date and explain the recurring behavior, not an extra automation question. If inferred from a one-off payment, first ask whether it repeats. The hourly job records due amounts with an automatic/unverified label and counts them in spending. automatic=false is available on user request. No money is moved or reminders sent. Link an existing payment instead of duplicating it.',
-      inputSchema: createRecurringEntryInputSchema,
-      outputSchema: recurringOutput,
+        'Create a user-established recurring income/expense schedule (automatic=true by default; automatic=false on user request). Hourly job logs due occurrences as automatic/unverified. No money moves or reminders sent.',
+      inputSchema: cachedSchema(createRecurringEntryInputSchema),
+      outputSchema: cachedSchema(recurringOutput),
       annotations: writeAnnotations,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -68,9 +69,9 @@ export function registerRecurring(
     'list_recurring_entries',
     {
       description:
-        'List recurring schedules and next due dates, with due flag in Mexico City. automatic shows recording mode; needsReview means a possible duplicate blocked the job. Resolve it by linking/confirming the existing payment, confirming a separate payment, or skipping the occurrence. Results are ordered by next due date then ID. Page using nextAfterId and nextAfterDate together; dueThrough filters due dates. Canceled schedules are included only with includeInactive. Filter list_entries by recurringId for recorded payment history; each linked entry returns occurrenceDate.',
-      inputSchema: listRecurringSchema,
-      outputSchema: listRecurringEntriesOutputSchema,
+        'List recurring schedules ordered by nextDate then ID (with Mexico City due flag and needsReview for duplicate-blocked items). Page with nextAfterId + nextAfterDate; filter list_entries by recurringId for payment history.',
+      inputSchema: cachedSchema(listRecurringSchema),
+      outputSchema: cachedSchema(listRecurringEntriesOutputSchema),
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -87,9 +88,9 @@ export function registerRecurring(
     'confirm_recurring_payment',
     {
       description:
-        'After the user reports actual payment/receipt: reconcile an automatically recorded occurrence in place using existingEntryId, expectedEntryVersion and its occurrenceDate, actual amount and paidDate. This confirms its status without advancing the schedule twice. List the schedule for its current expectedVersion. For an unrecorded occurrence, use nextDate as occurrenceDate and advance the schedule once. If payment is already recorded, supply its user-selected existingEntryId and expectedEntryVersion to link it without creating another entry. Duplicate warning requires user confirmation, not automatic override.',
-      inputSchema: confirmRecurringSchema,
-      outputSchema: entryOutput,
+        'Confirm a user-reported recurring payment: reconcile an automatic entry in place (existingEntryId, expectedEntryVersion, occurrenceDate, actual amount/paidDate), link an existing manual entry, or record and advance nextDate once.',
+      inputSchema: cachedSchema(confirmRecurringSchema),
+      outputSchema: cachedSchema(entryOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -106,9 +107,9 @@ export function registerRecurring(
     'cancel_recurring_entry',
     {
       description:
-        'Stop tracking a user-selected recurring schedule using its current version. This does not cancel the merchant subscription or stop bank charges. Keeps payment history and audit receipts; no ledger entry is deleted. Use update_recurring_entry to change terms or resume tracking with an explicit next billing date.',
-      inputSchema: cancelRecurringSchema,
-      outputSchema: recurringOutput,
+        'Stop tracking a listed recurring schedule using current expectedVersion (does not cancel merchant billing or delete past entries).',
+      inputSchema: cachedSchema(cancelRecurringSchema),
+      outputSchema: cachedSchema(recurringOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -125,9 +126,9 @@ export function registerRecurring(
     'update_recurring_entry',
     {
       description:
-        'Change a listed recurring amount/description/category, automatic mode, or pause/resume with active. Use current expectedVersion. Resuming or enabling automatic mode requires nextDate today or later to avoid charging paused historical periods. Changing nextDate resets the billing-day anchor. Changes affect future occurrences, not existing ledger entries.',
-      inputSchema: updateRecurringSchema,
-      outputSchema: recurringOutput,
+        'Update a listed recurring schedule’s terms, automatic mode, or active status using current expectedVersion. Resuming or enabling automatic requires nextDate today or later; changing nextDate resets the billing anchor.',
+      inputSchema: cachedSchema(updateRecurringSchema),
+      outputSchema: cachedSchema(recurringOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -144,9 +145,9 @@ export function registerRecurring(
     'skip_recurring_occurrence',
     {
       description:
-        'Skip exactly the listed next unrecorded occurrence using recurringId, expectedVersion and occurrenceDate=nextDate. Preserve the schedule and an audit receipt without creating an expense. If the requested month is already auto-recorded, explicitly delete that entry instead; never skip the following month by mistake.',
-      inputSchema: skipRecurringSchema,
-      outputSchema: recurringOutput,
+        'Skip the listed next unrecorded occurrence (occurrenceDate=nextDate, current expectedVersion) without creating an entry. Delete already auto-recorded entries directly instead of skipping.',
+      inputSchema: cachedSchema(skipRecurringSchema),
+      outputSchema: cachedSchema(recurringOutput),
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },

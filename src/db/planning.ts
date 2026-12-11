@@ -1,13 +1,12 @@
-import { and, eq, gt, or, sql } from 'drizzle-orm';
-import { drizzle } from 'drizzle-orm/d1';
+import { and, eq, gt, sql } from 'drizzle-orm';
+import type { DrizzleD1Database } from 'drizzle-orm/d1';
 import { customCategorySchema, isDefaultCategory } from '../domain/category';
 import { recurringSchema } from '../domain/planning';
 import { LedgerError } from '../domain/expense';
 import type { PlanningStore, PlanMutation } from '../planning/store';
 import { planningMutations, recurringEntries, savingsGoals, userCategories } from './schema';
 
-export function planningStore(binding: D1Database): PlanningStore {
-  const db = drizzle(binding);
+export function planningStore(db: DrizzleD1Database): PlanningStore {
   return {
     async findPlanMutation(ownerId, key) {
       return db
@@ -151,10 +150,7 @@ export function planningStore(binding: D1Database): PlanningStore {
           and(
             eq(recurringEntries.ownerId, ownerId),
             input.afterId && afterDate
-              ? or(
-                  gt(nextDate, afterDate),
-                  and(eq(nextDate, afterDate), gt(recurringEntries.id, input.afterId)),
-                )
+              ? sql`(${nextDate}, ${recurringEntries.id}) > (${afterDate}, ${input.afterId})`
               : undefined,
             input.includeInactive
               ? undefined

@@ -20,20 +20,21 @@ import {
   setMonthlyBudget,
   setPreferences,
 } from '../planning/budgets';
-import { budgetResponseSchema, entryOutput, savedPreferencesResponseSchema } from './contracts';
+import {
+  budgetResponseSchema,
+  cachedSchema,
+  entryOutput,
+  ledgerSecurity,
+  readAnnotations,
+  savedPreferencesResponseSchema,
+  writeAnnotations,
+} from './contracts';
 import { type Principal, toolResult } from './results';
 
-const read = {
-  readOnlyHint: true,
-  destructiveHint: false,
-  idempotentHint: true,
-  openWorldHint: false,
-};
-const write = { ...read, readOnlyHint: false, destructiveHint: true };
-const readSecurity = { securitySchemes: [{ type: 'oauth2', scopes: ['ledger:read'] }] };
-const writeSecurity = {
-  securitySchemes: [{ type: 'oauth2', scopes: ['ledger:read', 'ledger:write'] }],
-};
+const read = readAnnotations;
+const write = { ...writeAnnotations, destructiveHint: true };
+const readSecurity = ledgerSecurity('ledger:read');
+const writeSecurity = ledgerSecurity('ledger:write');
 const empty = z.strictObject({});
 const totals = z.array(
   z.object({
@@ -125,9 +126,9 @@ export function registerInsights(
     'get_ledger_report',
     {
       description:
-        'Exact category or month breakdown of recorded income/expenses for an inclusive range of at most 366 days. Optionally compare the immediately preceding equal-length period. Currencies stay separate; unverifiedCount includes automatic records awaiting confirmation. Use this instead of fetching and adding pages. Not an account balance.',
-      inputSchema: reportSchema,
-      outputSchema: reportOutput,
+        'Exact category or month breakdown of income/expenses over <=366 inclusive days, with optional prior-period comparison. Currencies stay separate; unverifiedCount marks automatic entries.',
+      inputSchema: cachedSchema(reportSchema),
+      outputSchema: cachedSchema(reportOutput),
       annotations: read,
       _meta: readSecurity,
     },
@@ -144,9 +145,9 @@ export function registerInsights(
     'get_activity_history',
     {
       description:
-        'Read stored before/after versions and contribution details for a user-selected entry, recurring schedule, savings goal, budget, or custom category. Includes deletions. Page with nextAfterVersion. Empty activity means no matching accessible history.',
-      inputSchema: historySchema,
-      outputSchema: historyOutput,
+        'Read before/after audit history for one selected entry, recurring schedule, goal, budget, or custom category (including deletions). Page with nextAfterVersion.',
+      inputSchema: cachedSchema(historySchema),
+      outputSchema: cachedSchema(historyOutput),
       annotations: read,
       _meta: readSecurity,
     },
@@ -163,9 +164,9 @@ export function registerInsights(
     'restore_entry',
     {
       description:
-        'Restore an explicitly user-selected deleted entry. List entries with deleted=only first, obtain current ID/version and user-supplied identifying match facts. Preserves its history and recurring association without advancing or reopening a schedule. Possible duplicate confirmation requires asking the user.',
-      inputSchema: restoreEntrySchema,
-      outputSchema: entryOutput,
+        'Restore one user-selected deleted entry (list with deleted=only first; supply entryId, expectedVersion, and user match facts). Preserves history/recurring link without advancing schedules.',
+      inputSchema: cachedSchema(restoreEntrySchema),
+      outputSchema: cachedSchema(entryOutput),
       annotations: write,
       _meta: writeSecurity,
     },
@@ -182,9 +183,9 @@ export function registerInsights(
     'get_preferences',
     {
       description:
-        'Read the user-approved default currency across conversations. null means no default: clarify an unknown currency. Explicit transaction currency overrides the default. Calendar timezone is America/Mexico_City.',
-      inputSchema: empty,
-      outputSchema: preferencesOutput,
+        'Read the user-approved default currency (null means ask the user) and version. Timezone is America/Mexico_City.',
+      inputSchema: cachedSchema(empty),
+      outputSchema: cachedSchema(preferencesOutput),
       annotations: read,
       _meta: readSecurity,
     },
@@ -201,9 +202,9 @@ export function registerInsights(
     'set_preferences',
     {
       description:
-        'Remember or clear a default currency only when the user explicitly asks. Read current preferences/version first; version 0 creates the initial preference. Never infer a default from a transaction or country. Audited and retry-safe.',
-      inputSchema: setPreferencesSchema,
-      outputSchema: savedPreferencesOutput,
+        'Save or clear default currency only on explicit user request (read version first; 0 creates initial preference). Never infer from transactions or country.',
+      inputSchema: cachedSchema(setPreferencesSchema),
+      outputSchema: cachedSchema(savedPreferencesOutput),
       annotations: write,
       _meta: writeSecurity,
     },
@@ -220,9 +221,9 @@ export function registerInsights(
     'set_monthly_budget',
     {
       description:
-        'Only on user request: set a spending limit for one explicit calendar month (YYYY-MM), category, and currency. List that month first and use its current version, or 0 for a new limit. active=false archives it. No rollover, automatic renewals, alerts, or financial writes to the ledger.',
-      inputSchema: setBudgetSchema,
-      outputSchema: savedBudgetOutput,
+        'On explicit user request: set or archive (active=false) a YYYY-MM category/currency spending limit using current version (0 for new). No rollovers, alerts, or ledger writes.',
+      inputSchema: cachedSchema(setBudgetSchema),
+      outputSchema: cachedSchema(savedBudgetOutput),
       annotations: write,
       _meta: writeSecurity,
     },
@@ -239,9 +240,9 @@ export function registerInsights(
     'list_monthly_budgets',
     {
       description:
-        'Compare user-set monthly category limits with exact live recorded expenses. Income, deleted records, and savings allocations are excluded. spentAmount includes automatic unverified charges, shown separately as unverifiedAmount; remainingAmount may be negative. No limits are invented when the list is empty.',
-      inputSchema: listBudgetsSchema,
-      outputSchema: budgetsOutput,
+        'Compare monthly category budgets with live recorded expenses (spentAmount includes automatic unverifiedAmount; excludes income/deleted/savings).',
+      inputSchema: cachedSchema(listBudgetsSchema),
+      outputSchema: cachedSchema(budgetsOutput),
       annotations: read,
       _meta: readSecurity,
     },
@@ -258,9 +259,9 @@ export function registerInsights(
     'export_backup',
     {
       description:
-        'User-requested complete financial backup: export each dataset (entries, recurring, goals, budgets, preferences, categories, entry_history, planning_history, account_history), following every nextCursor. Includes inactive/deleted records and original audit/retry receipts. Excludes login credentials and identity. Bounded live pages, not a transactionally frozen snapshot; pause writes for a consistent backup. No import/restore operation is performed.',
-      inputSchema: backupSchema,
-      outputSchema: backupOutput,
+        'Export bounded live pages of any backup dataset (entries, recurring, goals, budgets, preferences, categories, entry_history, planning_history, account_history), following nextCursor until null. Excludes login credentials.',
+      inputSchema: cachedSchema(backupSchema),
+      outputSchema: cachedSchema(backupOutput),
       annotations: read,
       _meta: readSecurity,
     },

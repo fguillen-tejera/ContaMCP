@@ -134,7 +134,7 @@ are HTML-escaped. Google sign-in uses a separate PKCE verifier and nonce; the ca
 RSA signature, issuer, audience, expiry, issued-at, nonce, and authorized-party claim when present.
 The Google subject resolves to a persisted ContaMCP user UUID. No Google token is passed to MCP clients.
 
-ContaMCP tokens are audience-bound to the exact MCP resource, expire after 15 minutes, and can be
+ContaMCP tokens are audience-bound to the exact MCP resource, expire after 60 minutes, and can be
 refreshed for up to seven days. All clients must use S256 PKCE. The library owns token hashing/encrypted props, refresh rotation and
 revocation. The tools check scopes and owner ID in addition to the provider's token checks. Token
 revocation uses the endpoint from discovery (the library currently shares the token URL); no custom
