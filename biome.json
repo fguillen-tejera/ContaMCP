@@ -4,6 +4,7 @@
     "includes": [
       "**",
       "!worker-configuration.d.ts",
+      "!src/mcp/tool-schemas.generated.ts",
       "!migrations/meta",
       "!ContaMCP_Project_Brief_v0.2.md",
       "!pnpm-lock.yaml"

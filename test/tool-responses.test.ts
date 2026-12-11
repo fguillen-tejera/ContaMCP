@@ -3,7 +3,9 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { z } from 'zod';
 import { LedgerError } from '../src/domain/expense';
 import { cachedSchema, entryOutput } from '../src/mcp/contracts';
+import { collectToolSchemas } from '../src/mcp/handler';
 import { toolResult } from '../src/mcp/results';
+import { PREGENERATED_TOOL_SCHEMAS } from '../src/mcp/tool-schemas.generated';
 import { bindings, connect, expenseInput, principal } from './helpers';
 
 const clients: Client[] = [];
@@ -237,4 +239,45 @@ it('serves identical tool schemas across repeated stateless tools/list requests'
     expect(tool.inputSchema).toMatchObject({ type: 'object' });
     expect(tool.outputSchema).toMatchObject({ type: 'object' });
   }
+  await expect(client.callTool({ name: 'nonexistent_tool', arguments: {} })).rejects.toThrow(
+    /nonexistent_tool/,
+  );
+});
+
+it('keeps pre-generated static tool JSON schemas identical to live Zod schemas', () => {
+  const live = collectToolSchemas();
+  expect(Object.keys(PREGENERATED_TOOL_SCHEMAS).sort()).toEqual(Object.keys(live).sort());
+  for (const [name, pair] of Object.entries(live)) {
+    expect(
+      PREGENERATED_TOOL_SCHEMAS[name],
+      `Run "pnpm mcp:schemas" to refresh static schema for ${name}`,
+    ).toEqual({
+      input: pair.input['~standard'].jsonSchema.input({ target: 'draft-2020-12' }),
+      output: pair.output['~standard'].jsonSchema.output({ target: 'draft-2020-12' }),
+    });
+  }
+});
+
+it('skips duplicate SDK output validation only once for toolResult-validated objects', async () => {
+  const schema = z.object({ ok: z.boolean() });
+  const validateSpy = vi.spyOn(schema['~standard'], 'validate');
+  const wrapped = cachedSchema(schema, undefined, { skipValidatedOutput: true });
+
+  const res = await toolResult(identity, 'ledger:read', schema, async () => ({
+    ok: true,
+    extra: 'stripped',
+  }));
+  expect(res.isError).not.toBe(true);
+  validateSpy.mockClear();
+
+  // First validation of the toolResult-produced object takes the one-time fast path.
+  expect(await wrapped['~standard'].validate(res.structuredContent)).toEqual({
+    value: { ok: true },
+  });
+  expect(validateSpy).toHaveBeenCalledTimes(0);
+
+  // Subsequent or unvalidated objects still run full Zod validation.
+  const invalid = await wrapped['~standard'].validate({ ok: 'nope' });
+  expect(validateSpy).toHaveBeenCalledTimes(1);
+  expect('issues' in invalid && invalid.issues?.length).toBeGreaterThan(0);
 });

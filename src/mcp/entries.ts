@@ -1,4 +1,3 @@
-import type { McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import type { Diagnostics } from '../diagnostics';
 import {
@@ -21,12 +20,12 @@ import {
 } from '../expenses/service';
 import type { LedgerStore } from '../expenses/store';
 import {
-  cachedSchema,
   entryExportOutput,
   entryOutput,
   entryResponseSchema,
   ledgerSecurity,
   readAnnotations,
+  type ToolRegistrar,
   writeAnnotations,
 } from './contracts';
 import { type Principal, toolResult } from './results';
@@ -53,7 +52,7 @@ const getCashFlowOutputSchema = z.object({
 });
 
 export function registerEntries(
-  server: McpServer,
+  server: ToolRegistrar,
   store: LedgerStore,
   principal: Principal,
   diagnostics?: Diagnostics,
@@ -63,8 +62,8 @@ export function registerEntries(
     {
       description:
         'Record one confirmed income or expense (explicit type/currency/category, positive decimal string). Pauses on POSSIBLE_DUPLICATE until user confirms; reconcile matching automatic recurring occurrences via confirm_recurring_payment instead of duplicating.',
-      inputSchema: cachedSchema(createEntryInputSchema),
-      outputSchema: cachedSchema(entryOutput),
+      inputSchema: createEntryInputSchema,
+      outputSchema: entryOutput,
       annotations: writeAnnotations,
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -82,8 +81,8 @@ export function registerEntries(
     {
       description:
         'List persisted income/expenses by description substring, amount range, type, date, category, currency, or paymentStatus (deleted=only for restoration). Page with nextCursor and unchanged filters.',
-      inputSchema: cachedSchema(listExpenseSchema),
-      outputSchema: cachedSchema(listEntriesOutputSchema),
+      inputSchema: listExpenseSchema,
+      outputSchema: listEntriesOutputSchema,
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -104,8 +103,8 @@ export function registerEntries(
     {
       description:
         'Update one user-identified income or expense using listed entryId, expectedVersion, and user-provided match facts. Multiple matches are rejected. Type is immutable (delete and recreate after confirmation).',
-      inputSchema: cachedSchema(updateEntrySchema),
-      outputSchema: cachedSchema(entryOutput),
+      inputSchema: updateEntrySchema,
+      outputSchema: entryOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -131,8 +130,8 @@ export function registerEntries(
     {
       description:
         'Soft-delete one user-confirmed income or expense using listed entryId, expectedVersion, and user-provided match facts. Preserves audit history and does not reopen a recurring occurrence.',
-      inputSchema: cachedSchema(deleteEntrySchema),
-      outputSchema: cachedSchema(entryOutput),
+      inputSchema: deleteEntrySchema,
+      outputSchema: entryOutput,
       annotations: { ...writeAnnotations, destructiveHint: true },
       _meta: ledgerSecurity('ledger:write'),
     },
@@ -157,8 +156,8 @@ export function registerEntries(
     {
       description:
         'Exact recorded income, expenses, and net by currency with inclusive filters. Includes automatic charges (unverifiedCount; filterable via paymentStatus). Not an account balance, net worth, or savings.',
-      inputSchema: cachedSchema(getCashFlowInputSchema),
-      outputSchema: cachedSchema(getCashFlowOutputSchema),
+      inputSchema: getCashFlowInputSchema,
+      outputSchema: getCashFlowOutputSchema,
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },
@@ -176,8 +175,8 @@ export function registerEntries(
     {
       description:
         'Export a bounded live page of income and expenses (including deleted) as JSON or CSV. Follow nextCursor until null; use export_backup for all datasets and history.',
-      inputSchema: cachedSchema(exportSchema),
-      outputSchema: cachedSchema(entryExportOutput),
+      inputSchema: exportSchema,
+      outputSchema: entryExportOutput,
       annotations: readAnnotations,
       _meta: ledgerSecurity('ledger:read'),
     },

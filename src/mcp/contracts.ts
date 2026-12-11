@@ -1,14 +1,18 @@
-import type { StandardSchemaWithJSON } from '@modelcontextprotocol/server';
+import type { McpServer, StandardSchemaWithJSON } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { customCategorySchema } from '../domain/category';
 import { categorySchema, expenseSchema } from '../domain/expense';
 import { budgetSchema, exportSchema, preferencesSchema } from '../domain/insights';
 import { goalSchema, recurringSchema } from '../domain/planning';
 import { entryResponseSchema } from './entry-response';
+import { consumeValidatedOutput } from './results';
 
 export { entryResponseSchema };
+export type ToolRegistrar = Pick<McpServer, 'registerTool'>;
 
+const DRAFT_2020_12 = 'draft-2020-12';
 const cachedToolSchemas = new WeakMap<object, StandardSchemaWithJSON>();
+const cachedOutputSchemas = new WeakMap<object, StandardSchemaWithJSON>();
 
 function jsonSchemaCacheKey(options: { target: string; libraryOptions?: Record<string, unknown> }) {
   return options.libraryOptions
@@ -16,33 +20,51 @@ function jsonSchemaCacheKey(options: { target: string; libraryOptions?: Record<s
     : options.target;
 }
 
-// Memoize pure Zod-to-JSON-Schema output across per-request McpServer instances.
+export type PrebuiltJsonSchema = {
+  input?: Record<string, unknown>;
+  output?: Record<string, unknown>;
+};
+
+// Memoize pure Zod-to-JSON-Schema output across per-request McpServer instances,
+// seeding draft-2020-12 from build-time pre-generated schemas when available.
 export function cachedSchema<T extends z.ZodType>(
   schema: T,
+  prebuilt?: PrebuiltJsonSchema,
+  options?: { skipValidatedOutput?: boolean },
 ): StandardSchemaWithJSON<z.input<T>, z.output<T>> {
-  const existing = cachedToolSchemas.get(schema);
+  const skipValidated = options?.skipValidatedOutput === true;
+  const store = skipValidated ? cachedOutputSchemas : cachedToolSchemas;
+  const existing = store.get(schema);
   if (existing) return existing as StandardSchemaWithJSON<z.input<T>, z.output<T>>;
   const std = schema['~standard'];
   const inputCache = new Map<string, Record<string, unknown>>();
   const outputCache = new Map<string, Record<string, unknown>>();
+  if (prebuilt?.input) inputCache.set(DRAFT_2020_12, prebuilt.input);
+  if (prebuilt?.output) outputCache.set(DRAFT_2020_12, prebuilt.output);
   const wrapped: StandardSchemaWithJSON<z.input<T>, z.output<T>> = {
     '~standard': {
       ...std,
+      validate: skipValidated
+        ? (value) =>
+            consumeValidatedOutput(value, schema)
+              ? { value: value as z.output<T> }
+              : std.validate(value)
+        : std.validate,
       jsonSchema: {
-        input(options) {
-          const key = jsonSchemaCacheKey(options);
+        input(opts) {
+          const key = jsonSchemaCacheKey(opts);
           let json = inputCache.get(key);
           if (!json) {
-            json = std.jsonSchema.input(options);
+            json = std.jsonSchema.input(opts);
             inputCache.set(key, json);
           }
           return json;
         },
-        output(options) {
-          const key = jsonSchemaCacheKey(options);
+        output(opts) {
+          const key = jsonSchemaCacheKey(opts);
           let json = outputCache.get(key);
           if (!json) {
-            json = std.jsonSchema.output(options);
+            json = std.jsonSchema.output(opts);
             outputCache.set(key, json);
           }
           return json;
@@ -50,7 +72,7 @@ export function cachedSchema<T extends z.ZodType>(
       },
     },
   };
-  cachedToolSchemas.set(schema, wrapped);
+  store.set(schema, wrapped);
   return wrapped;
 }
 
