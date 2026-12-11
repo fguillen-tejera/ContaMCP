@@ -179,7 +179,9 @@ describe('OAuth and verified Google identity', () => {
         expect(consent.headers.get('Location')).toBeNull();
         const html = await consent.text();
         expect(html).toContain('type="password"');
-        expect(html).toContain('Conectar con Google');
+        expect(html).toContain('Continuar con Google');
+        expect(html).toContain('Consulta tus finanzas en ChatGPT.');
+        expect(html).toContain('<strong>ChatGPT</strong> podrá ver tus registros de Conta.');
         expect((await dispatch(new Request(url), env)).status).toBe(200);
         return;
       }
@@ -209,6 +211,19 @@ describe('OAuth and verified Google identity', () => {
     },
   );
 
+  it('explains the benefit and write access for a ChatGPT connection', async () => {
+    const { consent } = await beginAuthorization({
+      redirectUris: ['https://chatgpt.com/connector_platform_oauth_redirect'],
+      scope: 'ledger:read ledger:write',
+      language: 'en-US',
+      env: config(true),
+    });
+    expect(consent.status).toBe(200);
+    const html = await consent.text();
+    expect(html).toContain('Track your finances in ChatGPT.');
+    expect(html).toContain('<strong>ChatGPT</strong> can view and update your Conta records.');
+  });
+
   it('does not trust an app name, homepage or request headers as proof of ChatGPT', async () => {
     const { env, consent, url } = await beginAuthorization({ clientName: 'ChatGPT' });
     expect(consent.status).toBe(200);
@@ -224,6 +239,7 @@ describe('OAuth and verified Google identity', () => {
     );
     expect(response.status).toBe(200);
     expect(response.headers.get('Location')).toBeNull();
+    expect(await response.text()).not.toContain('your expenses in ChatGPT.');
   });
 
   it('keeps approval for mixed registrations and rejects a ChatGPT callback not registered to the selected client', async () => {
@@ -347,7 +363,7 @@ describe('OAuth and verified Google identity', () => {
     const spanish = await startAuthorization();
     expect(spanish.html).toContain('lang="es-MX"');
     expect(spanish.html).toContain('name="viewport"');
-    expect(spanish.html).toContain('Conectar con Google');
+    expect(spanish.html).toContain('Continuar con Google');
     expect(spanish.html).toContain('consultar y administrar tus gastos');
     expect(spanish.html).not.toContain('permission_');
     expect(spanish.html).not.toContain('name="scope"');
@@ -356,13 +372,14 @@ describe('OAuth and verified Google identity', () => {
     const nonce = spanish.html.match(/<style nonce="([^"]+)"/)?.[1];
     expect(nonce).toBeTruthy();
     expect(spanish.consent.headers.get('Content-Security-Policy')).toContain(
-      `style-src 'nonce-${nonce}'`,
+      `style-src 'nonce-${nonce}'; font-src data:;`,
     );
+    expect(spanish.html).toContain('data:font/woff2;base64,');
     const english = await startAuthorization({ scope: 'ledger:read', language: 'en-US' });
     expect(english.html).toContain('lang="en"');
-    expect(english.html).toContain('Connect with Google');
-    expect(english.html).toContain('It can read your financial records.');
-    expect(english.html).not.toContain('read and manage');
+    expect(english.html).toContain('Continue with Google');
+    expect(english.html).toContain('can view your Conta records.');
+    expect(english.html).not.toContain('view and update');
   });
 
   it('approves only the stored requested scopes and rejects form-supplied permission changes', async () => {
@@ -508,7 +525,7 @@ describe('OAuth and verified Google identity', () => {
       const response = await dispatch(new Request(request, { headers: { Cookie: approval } }), env);
       expect(response.status).toBe(200);
       expect(response.headers.get('Location')).toBeNull();
-      expect(await response.text()).toContain('Conectar con Google');
+      expect(await response.text()).toContain('Continuar con Google');
     }
   });
 

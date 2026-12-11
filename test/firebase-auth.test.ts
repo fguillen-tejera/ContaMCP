@@ -265,6 +265,7 @@ describe('Firebase OAuth and owner isolation', () => {
     const started = await begin(env, 'https://chatgpt.com/connector_platform_oauth_redirect');
     expect(started.html).toContain('name="provider" value="firebase"');
     expect(started.html).toContain('type="password"');
+    expect(started.html).toContain('<details>\n  <summary>Usar correo electrónico</summary>');
     expect(started.html).toContain('Google');
     expect(started.html).not.toContain('synthetic-firebase-key');
     expect(started.response.headers.get('Content-Security-Policy')).toContain(
@@ -452,6 +453,7 @@ describe('Firebase OAuth and owner isolation', () => {
       "form-action 'self' https://accounts.google.com https://client.example;",
     );
     const html = await failed.text();
+    expect(html).toContain('<details open>');
     expect(html).toContain('role="alert"');
     expect(html).not.toContain(credentials.email);
     expect(html).not.toContain(credentials.password);

@@ -25,7 +25,7 @@ pnpm test:mcp:staging https://contamcp-staging.YOUR_SUBDOMAIN.workers.dev/mcp
 ```
 
 The browser opens for A, then **a different B**, then A with read-only consent. Check the account shown
-by Google each time; `prompt=select_account` is intentional. The CLI uses a loopback return address, so use Connect with Google for its new registration; there are no individual permission choices.
+by Google each time; `prompt=select_account` is intentional. The CLI uses a loopback return address, so use Continue with Google for its new registration; there are no individual permission choices.
 A remembered registration may go directly to Google for 30 days in the same browser.
 For the read-only login, the client requests only read access and the summary reflects that. An account mismatch causes acceptance failure.
 Each login has a five-minute timeout. Tokens/verifiers/client information stay in process memory and
@@ -144,7 +144,7 @@ including cold starts, Google callbacks and scheduled work, separately.
 
 ## Remembered app approval
 
-A new non-ChatGPT app registration must show the single Connect with Google screen. After approving,
+A new non-ChatGPT app registration must show the Continue with Google screen. After approving,
 reconnect using the same registered client and browser: it should go straight to Google, still requiring the
 usual account selection and identity verification. A new registration, callback change, permission
 increase, cleared cookies or expired approval should show the initial approval again. The acceptance

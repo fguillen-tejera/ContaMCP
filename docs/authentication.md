@@ -67,8 +67,9 @@ error hook. DCR remains a standard supported path, including the current OpenAI 
 ### ChatGPT: plugin or manually added MCP server
 
 When optional email accounts are configured, both ChatGPT connection methods show the ContaMCP
-authorization page with Google and email/password sign-in. No prior visit to `/login`, preference
-cookie, or separate account setup is required for a provisioned account. Google-only deployments
+authorization page with Google and email/password sign-in. The page describes what you can do in
+ChatGPT and separately shows the requested access. No prior visit to `/login`, preference cookie,
+or separate account setup is required for a provisioned account. Google-only deployments
 retain **Connect in ChatGPT → Google sign-in → back to ChatGPT**. ChatGPT's own connection
 confirmation and Google's account/consent screens still apply. For the Google-only shortcut,
 ContaMCP preapproves delivery of authorization codes to ChatGPT's documented
@@ -100,7 +101,7 @@ ordinary approval page until reviewed. See [OpenAI's callback documentation](htt
 
 ### Other MCP apps
 
-By default, the connection screen has one **Connect with Google** action and a Cancel button. It identifies
+By default, the connection screen has one **Continue with Google** action and a Cancel button. It identifies
 which app is connecting, summarizes read/manage access in plain language, and shows the return host.
 There are no scope checkboxes, technical permission labels, or per-feature decisions. Clicking Connect
 approves exactly the validated request stored by the server and redirects immediately to Google.
@@ -156,16 +157,17 @@ by ContaMCP. The application checks the allowed UID after verifying Firebase's s
 creating another Firebase account does not grant it ledger access. Keep the deployment on its
 approved plan; do not enable paid Identity Platform features or upgrade billing for this flow.
 
-Every validated OAuth authorization request offers Google and email/password sign-in when email
-accounts are enabled. Fresh browsers, repeat connections and remembered Google approvals all keep
-both methods available. There is no sign-in-method preference cookie or time-limited pre-visit.
+When email accounts are enabled, every validated OAuth authorization request shows
+**Continue with Google** and a **Use email instead** option that opens the password form. Fresh
+browsers, repeat connections and remembered Google approvals all keep both methods available.
+There is no sign-in-method preference cookie or time-limited pre-visit.
 `/login` is an informational landing page that explains how to start Connect in the assistant;
 it does not authenticate an account or set cookies.
 
 Google users should keep choosing Google to retain their ledger. The email form is explicitly for a
 ContaMCP password, not a Google password. `/login` accepts no credentials; the password form remains
-bound to a validated client authorization request. Failed-password retries keep their own fresh
-browser-bound consent transaction.
+bound to a validated client authorization request. After a failed password attempt the form stays
+open with a fresh browser-bound consent transaction.
 
 The browser submits email and password only over HTTPS to `/authorize`, using the OAuth provider's
 single-use, browser-bound consent handle. The Worker sends them to Firebase's fixed
