@@ -8,6 +8,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await env.DB.batch([
     env.DB.prepare('DELETE FROM account_mutations'),
+    env.DB.prepare('DELETE FROM user_categories'),
     env.DB.prepare('DELETE FROM monthly_budgets'),
     env.DB.prepare('DELETE FROM user_preferences'),
     env.DB.prepare('DELETE FROM expense_mutations'),

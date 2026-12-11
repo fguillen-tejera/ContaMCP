@@ -22,6 +22,7 @@ import {
 } from '../domain/planning';
 import type { LedgerStore } from '../expenses/store';
 import { createExpense, commitLedgerMutation } from '../expenses/service';
+import { requireActiveCategory } from './categories';
 import { replayPlanMutation, commitPlanMutation } from './mutations';
 
 export async function createRecurring(
@@ -45,6 +46,7 @@ export async function createRecurring(
     return recurringSchema.parse(prior.after);
   }
   const { idempotencyKey, ...fields } = input;
+  await requireActiveCategory(store, ownerId, fields.category);
   const after: Recurring = {
     ...fields,
     id: crypto.randomUUID(),
@@ -263,6 +265,12 @@ export async function updateRecurring(
       'INVALID_INPUT',
       'Resuming or enabling automatic recording requires an explicit nextDate today or later.',
     );
+  const targetCategory = input.changes.category ?? before.category;
+  if (
+    resuming ||
+    (input.changes.category !== undefined && input.changes.category !== before.category)
+  )
+    await requireActiveCategory(store, ownerId, targetCategory);
   const after: Recurring = {
     ...before,
     ...input.changes,

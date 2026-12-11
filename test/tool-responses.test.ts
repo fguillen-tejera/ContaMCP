@@ -162,6 +162,15 @@ it('minimizes recurring, goal, and budget records while retaining their edit pre
       },
       field: 'budget',
     },
+    {
+      name: 'create_category',
+      arguments: {
+        name: 'Synthetic Insurance',
+        description: 'Synthetic policy tracking',
+        idempotencyKey: crypto.randomUUID(),
+      },
+      field: 'category',
+    },
   ];
   for (const testCase of cases) {
     const result = await client.callTool({ name: testCase.name, arguments: testCase.arguments });

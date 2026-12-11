@@ -10,8 +10,9 @@ import {
   uniqueIndex,
 } from 'drizzle-orm/sqlite-core';
 import type { Goal, Recurring } from '../domain/planning';
-import type { Expense } from '../domain/expense';
+import type { Expense, ReclassificationResult } from '../domain/expense';
 import type { Budget, Preferences } from '../domain/insights';
+import type { CustomCategory } from '../domain/category';
 
 export const users = sqliteTable('users', {
   id: text('id').primaryKey(),
@@ -44,22 +45,7 @@ export const expenses = sqliteTable(
     amountMinor: integer('amount_minor').notNull(),
     currency: text('currency', { enum: ['MXN', 'USD', 'EUR'] }).notNull(),
     date: text('date').notNull(),
-    category: text('category', {
-      enum: [
-        'food_drink',
-        'groceries',
-        'transport',
-        'shopping',
-        'entertainment',
-        'education',
-        'bills_services',
-        'health',
-        'home',
-        'pets',
-        'travel',
-        'other',
-      ],
-    }).notNull(),
+    category: text('category').notNull(),
     version: integer('version').notNull(),
     deletedAt: text('deleted_at'),
     createdAt: text('created_at').notNull(),
@@ -95,7 +81,7 @@ export const expenses = sqliteTable(
     check('positive_version', sql`typeof(${table.version}) = 'integer' AND ${table.version} > 0`),
     check(
       'valid_category',
-      sql`${table.category} IN ('food_drink', 'groceries', 'transport', 'shopping', 'entertainment', 'education', 'bills_services', 'health', 'home', 'pets', 'travel', 'other')`,
+      sql`length(${table.category}) BETWEEN 2 AND 48 AND ${table.category} GLOB '[a-z][a-z0-9_]*' AND ${table.category} NOT GLOB '*[^a-z0-9_]*' AND ${table.category} NOT GLOB '*_' AND ${table.category} NOT GLOB '*__*'`,
     ),
     check(
       'valid_date',
@@ -242,7 +228,7 @@ export const monthlyBudgets = sqliteTable(
     check('budget_valid_currency', sql`${table.currency} IN ('MXN', 'USD', 'EUR')`),
     check(
       'budget_valid_category',
-      sql`${table.category} IN ('food_drink', 'groceries', 'transport', 'shopping', 'entertainment', 'education', 'bills_services', 'health', 'home', 'pets', 'travel', 'other')`,
+      sql`length(${table.category}) BETWEEN 2 AND 48 AND ${table.category} GLOB '[a-z][a-z0-9_]*' AND ${table.category} NOT GLOB '*[^a-z0-9_]*' AND ${table.category} NOT GLOB '*_' AND ${table.category} NOT GLOB '*__*'`,
     ),
     check(
       'budget_valid_version',
@@ -275,6 +261,40 @@ export const userPreferences = sqliteTable(
     ),
   ],
 );
+export const userCategories = sqliteTable(
+  'user_categories',
+  {
+    id: text('id').primaryKey(),
+    ownerId: text('owner_id')
+      .notNull()
+      .references(() => users.id),
+    key: text('key').notNull(),
+    name: text('name').notNull(),
+    description: text('description'),
+    active: integer('active', { mode: 'boolean' }).notNull(),
+    version: integer('version').notNull(),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull(),
+  },
+  (table) => [
+    uniqueIndex('category_owner_key').on(table.ownerId, table.key),
+    index('category_owner_active_key').on(table.ownerId, table.active, table.key),
+    check(
+      'category_valid_key',
+      sql`length(${table.key}) BETWEEN 2 AND 48 AND ${table.key} GLOB '[a-z][a-z0-9_]*' AND ${table.key} NOT GLOB '*[^a-z0-9_]*' AND ${table.key} NOT GLOB '*_' AND ${table.key} NOT GLOB '*__*' AND ${table.key} NOT IN ('food_drink', 'groceries', 'transport', 'shopping', 'entertainment', 'education', 'bills_services', 'health', 'home', 'pets', 'travel', 'other')`,
+    ),
+    check('category_valid_name', sql`length(trim(${table.name})) BETWEEN 1 AND 60`),
+    check(
+      'category_valid_description',
+      sql`${table.description} IS NULL OR length(trim(${table.description})) BETWEEN 1 AND 300`,
+    ),
+    check('category_valid_active', sql`${table.active} IN (0, 1)`),
+    check(
+      'category_valid_version',
+      sql`typeof(${table.version}) = 'integer' AND ${table.version} > 0`,
+    ),
+  ],
+);
 export const accountMutations = sqliteTable(
   'account_mutations',
   {
@@ -283,11 +303,17 @@ export const accountMutations = sqliteTable(
       .references(() => users.id),
     key: text('idempotency_key').notNull(),
     hash: text('request_hash').notNull(),
-    kind: text('kind', { enum: ['budget', 'preferences'] }).notNull(),
+    kind: text('kind', {
+      enum: ['budget', 'preferences', 'category', 'reclassification'],
+    }).notNull(),
     entityId: text('entity_id').notNull(),
     version: integer('version').notNull(),
-    before: text('before_json', { mode: 'json' }).$type<Budget | Preferences | null>(),
-    after: text('after_json', { mode: 'json' }).$type<Budget | Preferences>().notNull(),
+    before: text('before_json', { mode: 'json' }).$type<
+      Budget | Preferences | CustomCategory | null
+    >(),
+    after: text('after_json', { mode: 'json' })
+      .$type<Budget | Preferences | CustomCategory | ReclassificationResult>()
+      .notNull(),
     createdAt: text('created_at').notNull(),
   },
   (table) => [
@@ -298,7 +324,10 @@ export const accountMutations = sqliteTable(
       table.entityId,
       table.version,
     ),
-    check('account_valid_kind', sql`${table.kind} IN ('budget', 'preferences')`),
+    check(
+      'account_valid_kind',
+      sql`${table.kind} IN ('budget', 'preferences', 'category', 'reclassification')`,
+    ),
     check(
       'account_valid_version',
       sql`typeof(${table.version}) = 'integer' AND ${table.version} > 0`,

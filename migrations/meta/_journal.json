@@ -64,6 +64,13 @@
       "when": 1792971797732,
       "tag": "0008_spooky_flatman",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "6",
+      "when": 1796969311410,
+      "tag": "0009_heavy_joseph",
+      "breakpoints": true
     }
   ]
 }

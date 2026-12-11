@@ -1,5 +1,6 @@
-import { and, desc, eq, gte, isNull, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, gte, inArray, isNull, isNotNull, lt, lte, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
+import { isDefaultCategory } from '../domain/category';
 import {
   type CorrectionMatch,
   type Expense,
@@ -8,7 +9,14 @@ import {
   toMinor,
 } from '../domain/expense';
 import type { LedgerStore } from '../expenses/service';
-import { expenses, mutations, recurringEntries, planningMutations } from './schema';
+import {
+  accountMutations,
+  expenses,
+  mutations,
+  recurringEntries,
+  planningMutations,
+  userCategories,
+} from './schema';
 import { planningStore } from './planning';
 import { accountStore } from './accounts';
 import { queryStore } from './queries';
@@ -221,6 +229,14 @@ export function ledgerStore(binding: D1Database): LedgerStore {
         .get();
       return row ? asExpense(row) : undefined;
     },
+    async findExpensesByIds(ownerId, ids) {
+      if (ids.length === 0) return [];
+      const rows = await db
+        .select()
+        .from(expenses)
+        .where(and(eq(expenses.ownerId, ownerId), inArray(expenses.id, ids)));
+      return rows.map(asExpense);
+    },
     async findCorrectionMatches(ownerId, match, deleted) {
       const rows = await db
         .select()
@@ -277,6 +293,12 @@ export function ledgerStore(binding: D1Database): LedgerStore {
         updatedAt: after.updatedAt,
       };
       const schedule = mutation.schedule;
+      const needsActiveCategory =
+        (!before || (!mutation.restore && before.category !== after.category)) &&
+        !isDefaultCategory(after.category);
+      const categoryGuard = needsActiveCategory
+        ? sql`EXISTS(SELECT 1 FROM ${userCategories} WHERE ${userCategories.ownerId} = ${ownerId} AND ${userCategories.key} = ${after.category} AND ${userCategories.active} = 1)`
+        : sql`1`;
       const scheduleGuard = schedule
         ? sql`EXISTS(SELECT 1 FROM ${recurringEntries} WHERE ${recurringEntries.ownerId} = ${ownerId} AND ${recurringEntries.id} = ${schedule.before.id} AND ${recurringEntries.version} = ${schedule.before.version} AND json_extract(${recurringEntries.data}, '$.active') = 1 AND json_extract(${recurringEntries.data}, '$.nextDate') = ${schedule.before.nextDate} AND ${after.paymentStatus === 'unverified' ? sql`json_extract(${recurringEntries.data}, '$.automatic') = 1` : sql`1`})`
         : sql`1`;
@@ -326,10 +348,12 @@ export function ledgerStore(binding: D1Database): LedgerStore {
                 eq(expenses.id, after.id),
                 eq(expenses.version, mutation.before.version),
               )})
+              AND ${categoryGuard}
               AND ${scheduleGuard}
               AND ${mutation.restore ? sql`NOT EXISTS(SELECT 1 FROM ${expenses} WHERE ${duplicateConditions(ownerId, after, mutation.duplicateConfirmation, after.id)})` : sql`1`}
               THEN ${after.version} ELSE NULL END`
           : sql`CASE WHEN NOT EXISTS(SELECT 1 FROM ${expenses} WHERE ${duplicateConditions(ownerId, after, mutation.duplicateConfirmation, after.id)})
+            AND ${categoryGuard}
             AND ${scheduleGuard}
             THEN ${after.version} ELSE NULL END`,
         before,
@@ -358,6 +382,94 @@ export function ledgerStore(binding: D1Database): LedgerStore {
       } else {
         await db.batch([db.insert(expenses).values(values), receipt, ...scheduleWrites]);
       }
+    },
+    async commitReclassification(batch) {
+      const { ownerId, targetCategory, verifiedEntries, updates } = batch;
+      const prevHashes = new Map<string, string | null>();
+      if (updates.length > 0) {
+        const prevRows = await db
+          .select({
+            expenseId: mutations.expenseId,
+            version: mutations.version,
+            entryHash: mutations.entryHash,
+          })
+          .from(mutations)
+          .where(
+            and(
+              eq(mutations.ownerId, ownerId),
+              inArray(
+                mutations.expenseId,
+                updates.map((item) => item.before.id),
+              ),
+            ),
+          );
+        for (const row of prevRows)
+          prevHashes.set(`${row.expenseId}:${row.version}`, row.entryHash ?? null);
+      }
+      const categoryGuard = isDefaultCategory(targetCategory)
+        ? sql`1`
+        : sql`EXISTS(SELECT 1 FROM ${userCategories} WHERE ${userCategories.ownerId} = ${ownerId} AND ${userCategories.key} = ${targetCategory} AND ${userCategories.active} = 1)`;
+      const entryGuards = verifiedEntries.map(
+        (entry) =>
+          sql`EXISTS(SELECT 1 FROM ${expenses} WHERE ${expenses.ownerId} = ${ownerId} AND ${expenses.id} = ${entry.id} AND ${expenses.version} = ${entry.version} AND ${expenses.deletedAt} IS NULL)`,
+      );
+      const allEntriesGuard = entryGuards.length ? sql.join(entryGuards, sql` AND `) : sql`1`;
+      const batchReceipt = db.insert(accountMutations).values({
+        ownerId,
+        key: batch.key,
+        hash: batch.hash,
+        kind: 'reclassification',
+        entityId: batch.batchId,
+        version: sql`CASE WHEN ${categoryGuard} AND ${allEntriesGuard} THEN 1 ELSE NULL END`,
+        before: null,
+        after: batch.result,
+        createdAt: batch.recordedAt,
+      });
+      const entryStatements = [];
+      for (const { before, after } of updates) {
+        // Colon separator cannot appear in user idempotency keys, avoiding namespace collisions.
+        const entryKey = `reclassify:${batch.key}:${after.id}`;
+        const prevHash = prevHashes.get(`${before.id}:${before.version}`) ?? null;
+        const entryHash = await receiptEntryHash({
+          expenseId: after.id,
+          version: after.version,
+          key: entryKey,
+          hash: batch.hash,
+          before,
+          after,
+          createdAt: after.updatedAt,
+          prevHash,
+        });
+        entryStatements.push(
+          db.insert(mutations).values({
+            ownerId,
+            key: entryKey,
+            hash: batch.hash,
+            expenseId: after.id,
+            version: after.version,
+            before,
+            after,
+            prevHash,
+            entryHash,
+            createdAt: after.updatedAt,
+          }),
+          db
+            .update(expenses)
+            .set({
+              category: after.category,
+              version: after.version,
+              updatedAt: after.updatedAt,
+            })
+            .where(
+              and(
+                eq(expenses.ownerId, ownerId),
+                eq(expenses.id, after.id),
+                eq(expenses.version, before.version),
+              ),
+            ),
+        );
+      }
+      await db.batch([batchReceipt, ...entryStatements]);
     },
     async list(ownerId, filter, cursor) {
       const rows = await db

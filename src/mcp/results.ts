@@ -52,7 +52,20 @@ export async function toolResult(
 
 function failure(code: string, message: string, details?: Record<string, unknown>): CallToolResult {
   const parsed = z
-    .object({ candidates: z.array(entryResponseSchema).optional() })
+    .object({
+      candidates: z.array(entryResponseSchema).optional(),
+      blockingRecurring: z
+        .array(
+          z
+            .object({
+              id: z.uuid(),
+              description: z.string(),
+              nextDate: z.string(),
+            })
+            .strip(),
+        )
+        .optional(),
+    })
     .safeParse(details ?? {});
   const output = { error: { code, message, ...(parsed.success ? parsed.data : {}) } };
   return {

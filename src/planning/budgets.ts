@@ -9,26 +9,38 @@ import {
 } from '../domain/insights';
 import { requestHash } from '../domain/mutation';
 import type { AccountMutation, AccountStore } from './account-store';
+import { requireActiveCategory } from './categories';
 
-async function replay(store: AccountStore, ownerId: string, key: string, hash: string) {
+async function replay(
+  store: AccountStore,
+  ownerId: string,
+  key: string,
+  hash: string,
+  kind: 'budget' | 'preferences',
+) {
   const prior = await store.findAccountMutation(ownerId, key);
-  if (prior && prior.hash !== hash)
+  if (prior && (prior.hash !== hash || prior.kind !== kind))
     throw new LedgerError(
       'IDEMPOTENCY_CONFLICT',
       'Key already used for another budget or preference change.',
     );
   return prior;
 }
-async function commit(store: AccountStore, mutation: AccountMutation) {
+async function commit(
+  store: AccountStore,
+  mutation: Extract<AccountMutation, { kind: 'budget' | 'preferences' }>,
+) {
   try {
     await store.commitAccount(mutation);
     return mutation.after;
   } catch (error) {
-    const prior = await replay(store, mutation.ownerId, mutation.key, mutation.hash);
+    const prior = await replay(store, mutation.ownerId, mutation.key, mutation.hash, mutation.kind);
     if (prior)
       return mutation.kind === 'budget'
         ? budgetSchema.parse(prior.after)
         : preferencesSchema.parse(prior.after);
+    if (mutation.kind === 'budget' && mutation.after.active)
+      await requireActiveCategory(store, mutation.ownerId, mutation.after.category);
     const current =
       mutation.kind === 'budget'
         ? await store.findBudget(mutation.ownerId, mutation.after)
@@ -49,8 +61,9 @@ export async function setMonthlyBudget(
 ) {
   const input = setBudgetSchema.parse(raw);
   const hash = await requestHash('setMonthlyBudget', input);
-  const prior = await replay(store, ownerId, input.idempotencyKey, hash);
+  const prior = await replay(store, ownerId, input.idempotencyKey, hash, 'budget');
   if (prior) return budgetSchema.parse(prior.after);
+  if (input.active) await requireActiveCategory(store, ownerId, input.category);
   const before = await store.findBudget(ownerId, input);
   if ((before?.version ?? 0) !== input.expectedVersion)
     throw new LedgerError(
@@ -120,7 +133,7 @@ export async function setPreferences(
 ) {
   const input = setPreferencesSchema.parse(raw);
   const hash = await requestHash('setPreferences', input);
-  const prior = await replay(store, ownerId, input.idempotencyKey, hash);
+  const prior = await replay(store, ownerId, input.idempotencyKey, hash, 'preferences');
   if (prior) return preferencesSchema.parse(prior.after);
   const before = await store.findPreferences(ownerId);
   if ((before?.version ?? 0) !== input.expectedVersion)
