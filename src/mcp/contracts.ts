@@ -1,5 +1,6 @@
 import { z } from 'zod';
-import { expenseSchema } from '../domain/expense';
+import { customCategorySchema } from '../domain/category';
+import { categorySchema, expenseSchema } from '../domain/expense';
 import { budgetSchema, exportSchema, preferencesSchema } from '../domain/insights';
 import { goalSchema, recurringSchema } from '../domain/planning';
 import { entryResponseSchema } from './entry-response';
@@ -34,6 +35,17 @@ export const goalResponseSchema = goalSchema.omit({ createdAt: true, updatedAt: 
 export const budgetResponseSchema = budgetSchema.omit({ createdAt: true, updatedAt: true }).strip();
 export const savedPreferencesResponseSchema = preferencesSchema
   .omit({ id: true, createdAt: true, updatedAt: true })
+  .strip();
+export const customCategoryResponseSchema = customCategorySchema
+  .omit({ createdAt: true, updatedAt: true })
+  .strip();
+export const reclassificationResponseSchema = z
+  .object({
+    category: categorySchema,
+    updatedCount: z.number().int().nonnegative(),
+    skippedCount: z.number().int().nonnegative(),
+    entries: z.array(entryResponseSchema),
+  })
   .strip();
 
 export const entryOutput = z.object({ entry: entryResponseSchema });

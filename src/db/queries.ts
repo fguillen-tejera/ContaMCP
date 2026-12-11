@@ -9,10 +9,12 @@ import {
   planningMutations,
   recurringEntries,
   savingsGoals,
+  userCategories,
   userPreferences,
 } from './schema';
 import { filterConditions } from './filters';
 import { formatMinor } from '../domain/expense';
+import type { CustomCategory } from '../domain/category';
 
 export function queryStore(
   binding: D1Database,
@@ -73,7 +75,7 @@ export function queryStore(
           },
         }));
       }
-      if (input.kind === 'budget') {
+      if (input.kind === 'budget' || input.kind === 'category') {
         const rows = await db
           .select({
             version: accountMutations.version,
@@ -85,18 +87,32 @@ export function queryStore(
           .where(
             and(
               eq(accountMutations.ownerId, ownerId),
-              eq(accountMutations.kind, 'budget'),
+              eq(accountMutations.kind, input.kind),
               eq(accountMutations.entityId, input.entityId),
               gt(accountMutations.version, input.afterVersion),
             ),
           )
           .orderBy(accountMutations.version)
           .limit(input.limit + 1);
-        return rows.map((row) => ({
-          ...row,
-          before: row.before ?? null,
-          details: { operation: 'set_budget' },
-        }));
+        return rows.map((row) => {
+          let operation = 'set_budget';
+          if (input.kind === 'category') {
+            const before = row.before as CustomCategory | null;
+            const after = row.after as CustomCategory;
+            operation = !before
+              ? 'create_category'
+              : before.active && !after.active
+                ? 'archive_category'
+                : !before.active && after.active
+                  ? 'reactivate_category'
+                  : 'update_category';
+          }
+          return {
+            ...row,
+            before: row.before ?? null,
+            details: { operation },
+          };
+        });
       }
       return db
         .select({
@@ -157,6 +173,20 @@ export function queryStore(
             ),
           )
           .orderBy(userPreferences.id)
+          .limit(limit + 1);
+        return rows.map(({ ownerId: _owner, ...row }) => ({ key: row.id, record: row }));
+      }
+      if (dataset === 'categories') {
+        const rows = await db
+          .select()
+          .from(userCategories)
+          .where(
+            and(
+              eq(userCategories.ownerId, ownerId),
+              after ? gt(userCategories.id, after) : undefined,
+            ),
+          )
+          .orderBy(userCategories.id)
           .limit(limit + 1);
         return rows.map(({ ownerId: _owner, ...row }) => ({ key: row.id, record: row }));
       }

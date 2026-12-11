@@ -68,9 +68,11 @@ confirmation. The optional `paymentStatus` filter supports confirmed-only querie
 No matches returns `totals:[]`. Multiple currencies are separate entries, never a combined total.
 Amounts come from persisted records, not agent arithmetic or conversation memory.
 
-Categories: `food_drink`, `groceries`, `transport`, `shopping`, `entertainment`, `education`,
-`bills_services`, `health`, `home`, `pets`, `travel`, `other`. Every expense has exactly one; the
-agent asks rather than guessing when unsure. No automated categorization or tax claim.
+Built-in categories: `food_drink`, `groceries`, `transport`, `shopping`, `entertainment`,
+`education`, `bills_services`, `health`, `home`, `pets`, `travel`, `other`. Active user-defined
+custom category keys (managed via `list_categories`/`create_category` with `ledger:*` scopes; see
+[custom categories](ledger-ux.md#custom-categories-and-bulk-reclassification)) are also accepted.
+Every expense has exactly one; the agent asks rather than guessing when unsure. No tax claim.
 
 ## Update
 

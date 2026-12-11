@@ -1,9 +1,10 @@
 import { and, eq, gt, or, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
+import { customCategorySchema, isDefaultCategory } from '../domain/category';
 import { recurringSchema } from '../domain/planning';
 import { LedgerError } from '../domain/expense';
 import type { PlanningStore, PlanMutation } from '../planning/store';
-import { planningMutations, recurringEntries, savingsGoals } from './schema';
+import { planningMutations, recurringEntries, savingsGoals, userCategories } from './schema';
 
 export function planningStore(binding: D1Database): PlanningStore {
   const db = drizzle(binding);
@@ -16,6 +17,16 @@ export function planningStore(binding: D1Database): PlanningStore {
           and(eq(planningMutations.ownerId, ownerId), eq(planningMutations.key, `user_${key}`)),
         )
         .get();
+    },
+    async findCategoryByKey(ownerId, key) {
+      const row = await db
+        .select()
+        .from(userCategories)
+        .where(and(eq(userCategories.ownerId, ownerId), eq(userCategories.key, key)))
+        .get();
+      if (!row) return;
+      const { ownerId: _owner, ...rest } = row;
+      return customCategorySchema.parse(rest);
     },
     async findRecurring(ownerId, id) {
       const row = await db
@@ -54,9 +65,23 @@ export function planningStore(binding: D1Database): PlanningStore {
     async commitPlan(mutation: PlanMutation) {
       const { ownerId, before, after } = mutation;
       const table = mutation.kind === 'goal' ? savingsGoals : recurringEntries;
-      const version = before
-        ? sql<number>`CASE WHEN EXISTS(SELECT 1 FROM ${table} WHERE ${table.ownerId} = ${ownerId} AND ${table.id} = ${after.id} AND ${table.version} = ${before.version}) THEN ${after.version} ELSE NULL END`
-        : after.version;
+      const versionGuard = before
+        ? sql`EXISTS(SELECT 1 FROM ${table} WHERE ${table.ownerId} = ${ownerId} AND ${table.id} = ${after.id} AND ${table.version} = ${before.version})`
+        : sql`1`;
+      const needsActiveCategory =
+        mutation.kind === 'recurring' &&
+        (mutation.before === null ||
+          mutation.before.category !== mutation.after.category ||
+          (!mutation.before.active && mutation.after.active)) &&
+        !isDefaultCategory(mutation.after.category);
+      const categoryGuard =
+        needsActiveCategory && mutation.kind === 'recurring'
+          ? sql`EXISTS(SELECT 1 FROM ${userCategories} WHERE ${userCategories.ownerId} = ${ownerId} AND ${userCategories.key} = ${mutation.after.category} AND ${userCategories.active} = 1)`
+          : sql`1`;
+      const version =
+        before || needsActiveCategory
+          ? sql<number>`CASE WHEN ${versionGuard} AND ${categoryGuard} THEN ${after.version} ELSE NULL END`
+          : after.version;
       const receipt = db.insert(planningMutations).values({
         ownerId,
         key: `user_${mutation.key}`,

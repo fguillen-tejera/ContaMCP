@@ -107,7 +107,7 @@ transfer, notification delivery, account balance, or automatic spending restrict
 ## History and explicit deletion recovery
 
 `get_activity_history` takes `{kind,entityId,afterVersion?,limit?}`. Kinds are `entry`, `recurring`,
-`goal`, and `budget`; pages default to 25, maximum 100. It returns ascending versions as
+`goal`, `budget`, and `category`; pages default to 25, maximum 100. It returns ascending versions as
 `{activity:[{version,recordedAt,before,after,details}],nextAfterVersion}`. Use the returned version
 to continue. Goal receipts include deposit/withdrawal date, direction, amount and note. Foreign or
 missing IDs return the same empty activity. Internal owner IDs are never returned.
@@ -136,15 +136,16 @@ prefix formula-like cells with an apostrophe for spreadsheet safety. Use JSON fo
 
 `export_backup` accepts `{dataset?,limit?,cursor?}` and returns
 `{dataset,exportedAt,consistency:"live",count,records,nextCursor}`. To obtain a complete financial
-backup, export all eight datasets and follow every cursor in each:
+backup, export all nine datasets and follow every cursor in each:
 1. `entries`: live/deleted income and expenses.
 2. `recurring`: active/inactive schedule documents.
 3. `goals`: active/archived goals and allocation balances.
 4. `budgets`: active/archived monthly limits.
 5. `preferences`: saved currency preferences.
-6. `entry_history`: original entry snapshots, retry keys/request hashes and audit-chain hashes.
-7. `planning_history`: original schedule/goal/contribution receipts.
-8. `account_history`: original budget/preference receipts.
+6. `categories`: active/archived custom categories.
+7. `entry_history`: original entry snapshots, retry keys/request hashes and audit-chain hashes.
+8. `planning_history`: original schedule/goal/contribution receipts.
+9. `account_history`: original budget/preference/category/reclassification receipts.
 
 OAuth credentials, Google subjects, and internal owner IDs are excluded. No automatic import or
 database restore is supplied. Cursors are positions, never authorization; every page is owner-scoped.
@@ -152,16 +153,49 @@ These are **live pages**, not a transactionally frozen snapshot. Pause manual an
 when a consistent cross-dataset backup is needed; edits/new records during pagination can change
 what subsequent pages contain. Never describe a partial dataset/page as a complete backup.
 
+## Custom categories and bulk reclassification
+
+ContaMCP uses a hybrid category policy: autonomous categorization into existing categories, with
+explicit user permission for category creation, changes, archiving, and bulk reclassification.
+- `list_categories` (`ledger:read`) takes `{includeArchived?}` and returns `{defaults, custom}`:
+  the 12 immutable built-in categories (with names and descriptions) alongside the signed-in user's
+  custom categories. Agents call this when custom categories may exist and use category descriptions
+  to infer the best fit autonomously.
+- `create_category` (`ledger:write`) takes `{name,key?,description?,idempotencyKey}` and creates an
+  active custom category only on explicit user request or confirmation. `key` is an immutable
+  lowercase slug (`^[a-z][a-z0-9_]{1,47}$`, no trailing or consecutive underscores) derived from
+  `name` when omitted. Up to 50 active custom categories are allowed per user; keys and normalized
+  names cannot collide with built-in or active custom categories.
+- `update_category` (`ledger:write`) takes `{categoryId,expectedVersion,idempotencyKey,changes}`
+  where `changes` includes `name?`, `description?`, and/or `active?`. Renaming updates the display
+  name without modifying the immutable `key` or historical ledger audit receipts. Setting
+  `active:true` reactivates an archived category (subject to the 50-category cap).
+- `archive_category` (`ledger:write`) takes `{categoryId,expectedVersion,idempotencyKey}` and
+  retires a custom category without losing historical entries, reports, or audit history. Archiving
+  is blocked if active recurring schedules still reference the category (`CONFLICT` with
+  `blockingRecurring` details). Archived categories cannot be used for new entries, active budgets,
+  or new/resumed recurring schedules, while existing entries in archived categories remain readable,
+  editable (for non-category fields), deletable, and restorable.
+- `reclassify_entries` (`ledger:write`) takes `{entries:[{entryId,expectedVersion}],category,idempotencyKey}`
+  for 1–25 explicitly listed live entries. It validates every target entry and updates them in one
+  atomic D1 batch, skipping entries already in the target category (`updatedCount`, `skippedCount`),
+  preserving per-entry hash-chained audit receipts in `expense_mutations` and recording an idempotent
+  batch receipt in `account_mutations`.
+
 ## Retry, migration, and performance
 
-Every new mutation requires an idempotency key. Budgets/preferences share a separate owner/key
-namespace backed by `account_mutations`; avoid reuse across either setting type. Same-key identical
-retries return the original receipt even after later changes. Versions prevent lost updates; state
-and receipts commit together. Ledger restores share the existing ledger key namespace.
+Every new mutation requires an idempotency key. Budgets, preferences, custom categories, and bulk
+reclassifications share the owner/key namespace backed by `account_mutations`; avoid reuse across
+setting types. Same-key identical retries return the original receipt even after later changes.
+Versions prevent lost updates; state and receipts commit together. Ledger restores share the
+existing ledger key namespace.
 
-Migration `0006_eminent_wong.sql` is additive: three tables and an owner/creation-date/ID export index.
-It preserves existing records and receipt snapshots. Apply pending migrations locally; remote
-migrations/deployment still require approval. No new bindings, paid services or dependencies are needed.
+Migration `0009_heavy_joseph.sql` adds `user_categories` and rebuilds `expenses`,
+`monthly_budgets`, and `account_mutations` (backing up and restoring `expense_mutations` FK-free
+for D1 foreign-key safety) to accept validated custom category keys and category/reclassification
+audit kinds while preserving all existing records and hash chains. Apply pending migrations locally;
+remote migrations/deployment still require approval. No new bindings, paid services or dependencies
+are needed.
 
 Tool schemas are constructed once at module load; servers, handlers and authenticated principals
 remain request-local. Reports aggregate in SQL; exports read at most 101 rows for a 100-row page.

@@ -1,19 +1,9 @@
 import { z } from 'zod';
+import { categoryKeySchema, MAX_RECLASSIFY_ENTRIES } from './category.ts';
+import { keySchema } from './mutation.ts';
 
-export const categorySchema = z.enum([
-  'food_drink',
-  'groceries',
-  'transport',
-  'shopping',
-  'entertainment',
-  'education',
-  'bills_services',
-  'health',
-  'home',
-  'pets',
-  'travel',
-  'other',
-]);
+export { keySchema };
+export const categorySchema = categoryKeySchema;
 export const entryTypeSchema = z.enum(['income', 'expense']);
 export const recordingSourceSchema = z.enum(['user', 'recurring']);
 export const paymentStatusSchema = z.enum(['confirmed', 'unverified']);
@@ -32,11 +22,6 @@ export const amountSchema = z
   )
   .refine((value) => /[1-9]/.test(value), 'Amount must be positive.');
 export const descriptionSchema = z.string().trim().min(1).max(500);
-export const keySchema = z
-  .string()
-  .min(8)
-  .max(128)
-  .regex(/^[A-Za-z0-9_-]+$/);
 export const duplicateConfirmationSchema = z
   .array(z.strictObject({ id: z.uuid(), version: z.number().int().positive() }))
   .max(20);
@@ -52,7 +37,7 @@ export const createExpenseSchema = z.strictObject({
   currency: currencySchema,
   date: dateSchema.optional().describe('YYYY-MM-DD; omitted means today in America/Mexico_City.'),
   category: categorySchema.describe(
-    'Required. Infer confidently; ask the user when torn between two; other only when nothing fits.',
+    'Required active default or custom category key. Call list_categories first when custom categories may exist; infer confidently, ask when torn between two, and use other only when nothing fits.',
   ),
   idempotencyKey: keySchema.describe(
     'Unique per intended mutation; reuse unchanged when retrying.',
@@ -162,6 +147,33 @@ export type DeleteExpense = z.infer<typeof deleteExpenseSchema>;
 export const restoreEntrySchema = deleteEntrySchema.extend({
   duplicateConfirmation: duplicateConfirmationSchema.optional(),
 });
+export const reclassifyEntriesSchema = z.strictObject({
+  entries: z
+    .array(
+      z.strictObject({
+        entryId: z.uuid(),
+        expectedVersion: z.number().int().positive().max(Number.MAX_SAFE_INTEGER),
+      }),
+    )
+    .min(1)
+    .max(MAX_RECLASSIFY_ENTRIES)
+    .refine(
+      (items) => new Set(items.map((item) => item.entryId)).size === items.length,
+      'Each entryId may appear only once.',
+    ),
+  category: categorySchema.describe(
+    'Target active default or custom category key to assign to the selected entries.',
+  ),
+  idempotencyKey: keySchema,
+});
+export type ReclassifyEntries = z.input<typeof reclassifyEntriesSchema>;
+export const reclassificationResultSchema = z.strictObject({
+  category: categorySchema,
+  updatedCount: z.number().int().nonnegative(),
+  skippedCount: z.number().int().nonnegative(),
+  entries: z.array(expenseSchema),
+});
+export type ReclassificationResult = z.infer<typeof reclassificationResultSchema>;
 export type Filter = z.infer<typeof filterSchema>;
 export type ListExpenses = z.input<typeof listExpenseSchema>;
 export type ParsedListExpenses = z.output<typeof listExpenseSchema>;

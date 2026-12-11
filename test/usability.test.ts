@@ -30,6 +30,7 @@ import {
   setMonthlyBudget,
   setPreferences,
 } from '../src/planning/budgets';
+import { createCategory } from '../src/planning/categories';
 import { contributeToGoal, createGoal } from '../src/planning/goals';
 import { confirmRecurring, createRecurring, listRecurring } from '../src/planning/recurring';
 import { bindings, connect, expenseInput, principal } from './helpers';
@@ -759,6 +760,18 @@ describe('bounded exports and discovery boundaries', () => {
       { defaultCurrency: 'MXN', idempotencyKey: key() },
       now,
     );
+    await createCategory(
+      store,
+      user.userId,
+      { name: 'Insurance', description: 'Policies and premiums.', idempotencyKey: key() },
+      now,
+    );
+    await createCategory(
+      store,
+      other.userId,
+      { name: 'PRIVATE other category', idempotencyKey: key() },
+      now,
+    );
     let cursorFromHistory: string | undefined;
     for (const dataset of backupDatasetSchema.options) {
       const records: Record<string, unknown>[] = [];
@@ -844,6 +857,28 @@ describe('bounded exports and discovery boundaries', () => {
           idempotencyKey: key(),
         },
       },
+      { name: 'create_category', arguments: { name: 'Insurance', idempotencyKey: key() } },
+      {
+        name: 'update_category',
+        arguments: {
+          categoryId: key(),
+          expectedVersion: 1,
+          changes: { name: 'Policies' },
+          idempotencyKey: key(),
+        },
+      },
+      {
+        name: 'archive_category',
+        arguments: { categoryId: key(), expectedVersion: 1, idempotencyKey: key() },
+      },
+      {
+        name: 'reclassify_entries',
+        arguments: {
+          entries: [{ entryId: key(), expectedVersion: 1 }],
+          category: 'other',
+          idempotencyKey: key(),
+        },
+      },
     ];
     for (const call of mutations)
       expect((await readOnly.client.callTool(call)).structuredContent).toMatchObject({
@@ -851,6 +886,7 @@ describe('bounded exports and discovery boundaries', () => {
       });
     for (const call of [
       ...mutations,
+      { name: 'list_categories', arguments: {} },
       { name: 'get_preferences', arguments: {} },
       { name: 'list_monthly_budgets', arguments: { month: '2026-10' } },
       { name: 'get_ledger_report', arguments: { from: '2026-10-01', to: '2026-10-31' } },
@@ -860,7 +896,7 @@ describe('bounded exports and discovery boundaries', () => {
       expect((await legacy.client.callTool(call)).structuredContent).toMatchObject({
         error: { code: 'FORBIDDEN' },
       });
-    expect((await readOnly.client.listTools()).tools).toHaveLength(30);
+    expect((await readOnly.client.listTools()).tools).toHaveLength(35);
     const created = await readOnly.create();
     const foreignHistory = await legacy.client.callTool({
       name: 'get_activity_history',

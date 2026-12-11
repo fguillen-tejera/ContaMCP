@@ -4,6 +4,7 @@ import type {
   ParsedListExpenses,
   Cursor,
   CorrectionMatch,
+  ReclassificationResult,
 } from '../domain/expense';
 import type { Recurring } from '../domain/planning';
 import type { PlanningStore } from '../planning/store';
@@ -20,6 +21,17 @@ export type Mutation = {
   schedule?: { before: Recurring; after: Recurring };
   restore?: boolean;
 } & ({ before: null; match?: never } | { before: Expense; match: CorrectionMatch });
+export type ReclassificationMutation = {
+  ownerId: string;
+  key: string;
+  hash: string;
+  batchId: string;
+  recordedAt: string;
+  targetCategory: string;
+  result: ReclassificationResult;
+  verifiedEntries: { id: string; version: number }[];
+  updates: { before: Expense; after: Expense }[];
+};
 export type LedgerStore = PlanningStore &
   AccountStore & {
     findDuplicates(ownerId: string, probe: DuplicateProbe): Promise<Expense[]>;
@@ -33,12 +45,14 @@ export type LedgerStore = PlanningStore &
       occurrenceDate: string,
     ): Promise<Expense | undefined>;
     findExpense(ownerId: string, id: string): Promise<Expense | undefined>;
+    findExpensesByIds(ownerId: string, ids: string[]): Promise<Expense[]>;
     findCorrectionMatches(
       ownerId: string,
       match: CorrectionMatch,
       deleted?: boolean,
     ): Promise<Expense[]>;
     commit(mutation: Mutation): Promise<void>;
+    commitReclassification(mutation: ReclassificationMutation): Promise<void>;
     list(ownerId: string, filter: ParsedListExpenses, cursor?: Cursor): Promise<Expense[]>;
     totals(
       ownerId: string,

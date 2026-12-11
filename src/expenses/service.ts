@@ -1,5 +1,6 @@
 import { requestHash } from '../domain/mutation';
 import type { Recurring } from '../domain/planning';
+import { requireActiveCategory } from '../planning/categories';
 import type { LedgerStore, Mutation } from './store';
 import { requireDuplicateConfirmation } from './duplicates';
 import {
@@ -10,6 +11,8 @@ import {
   type Expense,
   type Filter,
   type ListExpenses,
+  type ReclassificationResult,
+  type ReclassifyEntries,
   type UpdateExpense,
   LedgerError,
   createExpenseSchema,
@@ -18,6 +21,8 @@ import {
   formatMinor,
   listExpenseSchema,
   filterSchema,
+  reclassificationResultSchema,
+  reclassifyEntriesSchema,
   todayInMexico,
   toMinor,
   updateExpenseSchema,
@@ -88,6 +93,11 @@ export async function commitLedgerMutation(
         mutation.duplicateConfirmation,
       );
     }
+    if (
+      !mutation.before ||
+      (!mutation.restore && mutation.before.category !== mutation.after.category)
+    )
+      await requireActiveCategory(store, mutation.ownerId, mutation.after.category);
     if (mutation.schedule) {
       const current = await store.findRecurring(mutation.ownerId, mutation.schedule.before.id);
       if (
@@ -141,6 +151,7 @@ export async function createExpense(
     context?.hash ?? (await requestHash('create', type === 'expense' ? legacyInput : input));
   const prior = await replay(store, ownerId, input.idempotencyKey, hash, input.type);
   if (prior) return prior;
+  await requireActiveCategory(store, ownerId, input.category);
   const minor = toMinor(input.amount).toString();
   const after: Expense = {
     source: context?.automatic ? 'recurring' : 'user',
@@ -199,6 +210,8 @@ export async function updateExpense(
     throw new LedgerError('CONFLICT', 'Expense changed. List it again before correcting it.');
   }
   await checkCorrectionMatch(store, ownerId, before, { ...input.match, type: before.type });
+  if (input.changes.category !== undefined && input.changes.category !== before.category)
+    await requireActiveCategory(store, ownerId, input.changes.category);
   const minor =
     input.changes.amount === undefined
       ? before.amountMinor
@@ -323,6 +336,108 @@ export async function restoreEntry(
     restore: true,
     duplicateConfirmation: input.duplicateConfirmation,
   });
+}
+
+export async function reclassifyEntries(
+  store: LedgerStore,
+  ownerId: string,
+  raw: ReclassifyEntries,
+  now = new Date(),
+): Promise<ReclassificationResult> {
+  const input = reclassifyEntriesSchema.parse(raw);
+  const hash = await requestHash('reclassifyEntries', input);
+  const prior = await store.findAccountMutation(ownerId, input.idempotencyKey);
+  if (prior) {
+    if (prior.hash !== hash || prior.kind !== 'reclassification')
+      throw new LedgerError(
+        'IDEMPOTENCY_CONFLICT',
+        'This key was already used for a different mutation.',
+      );
+    return reclassificationResultSchema.parse(prior.after);
+  }
+  await requireActiveCategory(store, ownerId, input.category);
+  const existing = await store.findExpensesByIds(
+    ownerId,
+    input.entries.map((item) => item.entryId),
+  );
+  const byId = new Map(existing.map((entry) => [entry.id, entry]));
+  const timestamp = now.toISOString();
+  const updates: { before: Expense; after: Expense }[] = [];
+  const verifiedEntries: { id: string; version: number }[] = [];
+  let skippedCount = 0;
+  for (const target of input.entries) {
+    const before = byId.get(target.entryId);
+    if (!before) throw new LedgerError('NOT_FOUND', 'One or more entries were not found.');
+    if (before.deletedAt)
+      throw new LedgerError('ALREADY_DELETED', 'Cannot reclassify a deleted entry.');
+    if (before.version !== target.expectedVersion)
+      throw new LedgerError(
+        'CONFLICT',
+        'One or more entries changed. List them again before reclassifying.',
+      );
+    verifiedEntries.push({ id: before.id, version: before.version });
+    if (before.category === input.category) {
+      skippedCount += 1;
+      continue;
+    }
+    updates.push({
+      before,
+      after: {
+        ...before,
+        category: input.category,
+        version: before.version + 1,
+        updatedAt: timestamp,
+      },
+    });
+  }
+  const result = reclassificationResultSchema.parse({
+    category: input.category,
+    updatedCount: updates.length,
+    skippedCount,
+    entries: updates.map((item) => item.after),
+  });
+  try {
+    await store.commitReclassification({
+      ownerId,
+      key: input.idempotencyKey,
+      hash,
+      batchId: crypto.randomUUID(),
+      recordedAt: timestamp,
+      targetCategory: input.category,
+      result,
+      verifiedEntries,
+      updates,
+    });
+    return result;
+  } catch (error) {
+    const replayed = await store.findAccountMutation(ownerId, input.idempotencyKey);
+    if (replayed) {
+      if (replayed.hash !== hash || replayed.kind !== 'reclassification')
+        throw new LedgerError(
+          'IDEMPOTENCY_CONFLICT',
+          'This key was already used for a different mutation.',
+        );
+      return reclassificationResultSchema.parse(replayed.after);
+    }
+    await requireActiveCategory(store, ownerId, input.category);
+    const current = await store.findExpensesByIds(
+      ownerId,
+      input.entries.map((item) => item.entryId),
+    );
+    const currentById = new Map(current.map((entry) => [entry.id, entry]));
+    for (const target of input.entries) {
+      const entry = currentById.get(target.entryId);
+      if (!entry) throw new LedgerError('NOT_FOUND', 'One or more entries were not found.');
+      if (entry.deletedAt)
+        throw new LedgerError('ALREADY_DELETED', 'Cannot reclassify a deleted entry.');
+      if (entry.version !== target.expectedVersion)
+        throw new LedgerError(
+          'CONFLICT',
+          'One or more entries changed. List them again before reclassifying.',
+        );
+    }
+    throw error;
+  }
 }
 
 export async function getExpenseSummary(store: LedgerStore, ownerId: string, raw: Filter) {

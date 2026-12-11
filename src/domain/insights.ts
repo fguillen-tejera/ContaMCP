@@ -84,7 +84,7 @@ export type ReportRow = {
   unverifiedCount: number;
 };
 export const historySchema = z.strictObject({
-  kind: z.enum(['entry', 'recurring', 'goal', 'budget']),
+  kind: z.enum(['entry', 'recurring', 'goal', 'budget', 'category']),
   entityId: z.uuid(),
   afterVersion: version.default(0),
   limit: z.number().int().min(1).max(100).default(25),
@@ -113,6 +113,7 @@ export const backupDatasetSchema = z.enum([
   'goals',
   'budgets',
   'preferences',
+  'categories',
   'entry_history',
   'planning_history',
   'account_history',

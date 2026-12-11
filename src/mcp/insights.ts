@@ -144,7 +144,7 @@ export function registerInsights(
     'get_activity_history',
     {
       description:
-        'Read stored before/after versions and contribution details for a user-selected entry, recurring schedule, savings goal, or budget. Includes deletions. Page with nextAfterVersion. Empty activity means no matching accessible history.',
+        'Read stored before/after versions and contribution details for a user-selected entry, recurring schedule, savings goal, budget, or custom category. Includes deletions. Page with nextAfterVersion. Empty activity means no matching accessible history.',
       inputSchema: historySchema,
       outputSchema: historyOutput,
       annotations: read,
@@ -258,7 +258,7 @@ export function registerInsights(
     'export_backup',
     {
       description:
-        'User-requested complete financial backup: export each dataset (entries, recurring, goals, budgets, preferences, entry_history, planning_history, account_history), following every nextCursor. Includes inactive/deleted records and original audit/retry receipts. Excludes login credentials and identity. Bounded live pages, not a transactionally frozen snapshot; pause writes for a consistent backup. No import/restore operation is performed.',
+        'User-requested complete financial backup: export each dataset (entries, recurring, goals, budgets, preferences, categories, entry_history, planning_history, account_history), following every nextCursor. Includes inactive/deleted records and original audit/retry receipts. Excludes login credentials and identity. Bounded live pages, not a transactionally frozen snapshot; pause writes for a consistent backup. No import/restore operation is performed.',
       inputSchema: backupSchema,
       outputSchema: backupOutput,
       annotations: read,

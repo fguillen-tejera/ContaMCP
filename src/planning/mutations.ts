@@ -1,6 +1,7 @@
 import type { PlanningStore, PlanMutation } from './store';
 import { LedgerError } from '../domain/expense';
 import { goalSchema, recurringSchema } from '../domain/planning';
+import { requireActiveCategory } from './categories';
 
 export async function replayPlanMutation(
   store: PlanningStore,
@@ -38,6 +39,13 @@ export async function commitPlanMutation(store: PlanningStore, mutation: PlanMut
           'Record changed. List again before retrying a new intent.',
         );
     }
+    if (
+      mutation.kind === 'recurring' &&
+      (mutation.before === null ||
+        mutation.before.category !== mutation.after.category ||
+        (!mutation.before.active && mutation.after.active))
+    )
+      await requireActiveCategory(store, mutation.ownerId, mutation.after.category);
     throw error;
   }
 }
