@@ -41,6 +41,9 @@ export type AppEnv = Omit<
   FIREBASE_PROJECT_ID?: string;
   FIREBASE_WEB_API_KEY?: string;
   FIREBASE_ALLOWED_UIDS?: string;
+  MCP_CORS_ORIGINS?: string;
+  READ_ONLY_MCP_TOKEN?: string;
+  READ_ONLY_MCP_GOOGLE_SUBJECT?: string;
   OAUTH_PROVIDER?: OAuthHelpers;
   DIAGNOSTICS?: Diagnostics;
 };

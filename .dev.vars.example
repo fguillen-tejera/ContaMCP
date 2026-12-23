@@ -10,3 +10,8 @@ ALLOWED_GOOGLE_SUBJECTS=
 FIREBASE_WEB_API_KEY=
 # Comma-separated Firebase UIDs, not emails. No Firebase identity is accepted without this list.
 FIREBASE_ALLOWED_UIDS=
+# Optional comma-separated HTTPS origins allowed to call /mcp from a browser (CORS).
+MCP_CORS_ORIGINS=
+# Optional static read-only (ledger:read) bearer token (>= 32 chars) and the existing owner's Google sub.
+READ_ONLY_MCP_TOKEN=
+READ_ONLY_MCP_GOOGLE_SUBJECT=
