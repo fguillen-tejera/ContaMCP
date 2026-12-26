@@ -1,13 +1,18 @@
 # ContaMCP
 
-An open-source income and expense ledger for Mexico, operated through ChatGPT or another compatible MCP client.
-**The agent is the interface. ContaMCP is the trusted system of record and execution.**
+Track income, expenses, budgets, and savings by chatting with ChatGPT or another compatible MCP client.
+**The assistant handles the conversation. ContaMCP keeps the records and does the math.**
 
-The implementation supports income, expenses, possible-duplicate review, recurring payment tracking,
-savings goals, search/reports, monthly category budgets, currency preferences, and financial history
-through OAuth-protected MCP. New authenticated financial workflows have **not yet
-been tested with a real hosted agent**; hosted CPU headroom, recovery validation, and mobile use
-remain open gates.
+**[Try it in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6ade8abd094881919896b8fd17f6fea3)** ·
+[Website](https://contamcp.web.app/en) · [Architecture](docs/architecture.md) · [Tool contracts](docs/tools.md)
+
+> "I spent $45 on gas today."
+>
+> ContaMCP saves the expense to your private ledger. Ask about it next month, in a new chat, and it's still there.
+
+ContaMCP is a TypeScript MCP server on Cloudflare Workers, with D1 for records and OAuth for sign-in.
+It's MIT licensed and published in the ChatGPT directory. Its financial workflows have been tested in
+ChatGPT on desktop, and saved records have been retrieved on a phone.
 
 ## Implemented features
 
@@ -28,7 +33,7 @@ remain open gates.
   `ledger:write` consent; existing expense-only grants gain no additional access.
 
 See [financial workflows](docs/financial-workflows.md) and [search, budgets, history, and export contracts](docs/ledger-ux.md)
-for examples and limitations. The server exposes 30 tools; budget/default writes require explicit user intent.
+for examples and limitations. The server exposes 35 tools; budget/default writes require explicit user intent.
 
 All user-requested mutations require `idempotencyKey`; scheduled occurrences use stable internal retry keys. Use the same key and identical input on retries; use a new key
 for each new intent. No tool accepts a user ID. Supported currencies are MXN, USD, and EUR (two decimal
@@ -38,16 +43,16 @@ No frontend, AI inference, receipts, CFDI processing, banking, billing, R2, or a
 
 ## Hosted service
 
-Connect an OAuth-capable MCP client to **`https://contamcp.devbyfer.com/mcp`** and sign in with Google.
+Install [Conta in ChatGPT](https://chatgpt.com/plugins/plugin_asdk_app_6ade8abd094881919896b8fd17f6fea3)
+or connect an OAuth-capable MCP client to **`https://contamcp.devbyfer.com/mcp`**. Sign in with Google.
 Each account has its own private ledger. Existing connections using the previous `workers.dev`
 address must reconnect with this URL; records stay in the same database. See
 [authentication setup](docs/authentication.md) for permissions and client connection details.
 
 The [marketing site](https://contamcp.web.app), [privacy policy](https://contamcp.web.app/privacy),
 [terms](https://contamcp.web.app/terms), and [support page](https://contamcp.web.app/support) are
-hosted separately. The public-directory submission package is in `plugins/contamcp/`; see
-[plugin release](docs/plugin-release.md) for packaging and the remaining review gates. A deployed
-service or custom connection does not imply public-directory approval.
+hosted separately. The public-directory submission package is in `plugins/contamcp/`. See
+[plugin release](docs/plugin-release.md) for packaging and review instructions.
 
 ## Local development
 
@@ -132,6 +137,8 @@ See [architecture](docs/architecture.md), [local database/deployment guide](docs
 [engineering standards](AGENTS.md).
 
 ## Authentication, privacy, and limitations
+
+Hosted CPU headroom and full recovery from backup have not been validated yet.
 
 Google or Firebase Authentication proves identity; ContaMCP issues its own audience-bound OAuth tokens for MCP clients.
 Registrations containing only documented ChatGPT callbacks are preapproved; other clients use
