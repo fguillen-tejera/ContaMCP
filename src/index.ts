@@ -1,8 +1,10 @@
 import { automaticRecordingOwners, publicAutomaticRecordingOwners } from './db/automatic';
+import { findExistingIdentityOwner } from './db/identity';
 import { ledgerStore } from './db/ledger';
 import { recordDueOccurrences } from './planning/automatic';
-import { type AppEnv, googleAccessMode, oauthProvider } from './auth/provider';
+import { type AppEnv, allowedSubject, googleAccessMode, oauthProvider } from './auth/provider';
 import { diagnostics } from './diagnostics';
+import { handleMcp } from './mcp/handler';
 
 async function boundedRequest(request: Request): Promise<Request | undefined> {
   if (!request.body) return request;
@@ -39,6 +41,74 @@ function serverOrigin(env: AppEnv): URL | undefined {
   return origin;
 }
 
+function allowedMcpCorsOrigin(env: AppEnv, browserOrigin: string | null): string | undefined {
+  if (!browserOrigin || !env.MCP_CORS_ORIGINS) return;
+  for (const raw of env.MCP_CORS_ORIGINS.split(',')) {
+    const entry = raw.trim();
+    if (!entry) continue;
+    let parsed: URL;
+    try {
+      parsed = new URL(entry);
+    } catch {
+      continue;
+    }
+    const validScheme =
+      parsed.protocol === 'https:' ||
+      (env.APP_ENV === 'local' &&
+        parsed.protocol === 'http:' &&
+        (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1'));
+    if (validScheme && parsed.origin === entry && parsed.origin === browserOrigin)
+      return parsed.origin;
+  }
+}
+
+function withMcpCors(response: Response, corsOrigin: string): Response {
+  const out = new Response(response.body, response);
+  out.headers.set('Access-Control-Allow-Origin', corsOrigin);
+  out.headers.set('Vary', 'Origin');
+  return out;
+}
+
+async function tokensEqual(provided: string, expected: string): Promise<boolean> {
+  const encode = new TextEncoder();
+  const [a, b] = await Promise.all([
+    crypto.subtle.digest('SHA-256', encode.encode(provided)),
+    crypto.subtle.digest('SHA-256', encode.encode(expected)),
+  ]);
+  return crypto.subtle.timingSafeEqual(new Uint8Array(a), new Uint8Array(b));
+}
+
+async function tryReadOnlyMcp(request: Request, env: AppEnv): Promise<Response | undefined> {
+  if (request.method !== 'POST') return;
+  const expectedToken = env.READ_ONLY_MCP_TOKEN?.trim();
+  const subject = env.READ_ONLY_MCP_GOOGLE_SUBJECT?.trim();
+  if (!expectedToken || expectedToken.length < 32 || !subject) return;
+  const auth = request.headers.get('Authorization');
+  if (!auth?.startsWith('Bearer ')) return;
+  const provided = auth.slice(7).trim();
+  if (!provided || !(await tokensEqual(provided, expectedToken))) return;
+  if (!allowedSubject(env, subject))
+    return Response.json({ error: 'invalid_identity' }, { status: 403 });
+  // Static read-only tokens only bind to an existing owner; never provision a new user.
+  const userId = await findExistingIdentityOwner(env.DB, { provider: 'google', subject });
+  if (!userId) return Response.json({ error: 'invalid_identity' }, { status: 403 });
+  if (!(await env.MCP_RATE_LIMIT.limit({ key: userId })).success)
+    return Response.json(
+      { error: 'rate_limited' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  return handleMcp(
+    request,
+    ledgerStore(env.DB),
+    {
+      userId,
+      scopes: ['ledger:read'],
+      resourceMetadata: `${env.APP_ORIGIN}/.well-known/oauth-protected-resource/mcp`,
+    },
+    env.DIAGNOSTICS,
+  );
+}
+
 function hostedAuthConfigured(env: AppEnv): boolean {
   const mode = googleAccessMode(env);
   return Boolean(
@@ -57,8 +127,22 @@ async function handleRequest(request: Request, env: AppEnv, ctx: ExecutionContex
   if (url.origin !== origin.origin)
     return Response.json({ error: 'unexpected_host' }, { status: 421 });
   const browserOrigin = request.headers.get('Origin');
-  if (browserOrigin && browserOrigin !== origin.origin)
+  const corsOrigin = url.pathname === '/mcp' ? allowedMcpCorsOrigin(env, browserOrigin) : undefined;
+  if (browserOrigin && browserOrigin !== origin.origin && !corsOrigin)
     return Response.json({ error: 'untrusted_origin' }, { status: 403 });
+  if (url.pathname === '/mcp' && request.method === 'OPTIONS' && corsOrigin) {
+    return new Response(null, {
+      status: 204,
+      headers: {
+        'Access-Control-Allow-Origin': corsOrigin,
+        'Access-Control-Allow-Methods': 'POST, OPTIONS',
+        'Access-Control-Allow-Headers': 'Authorization, Content-Type, Accept, MCP-Protocol-Version',
+        'Access-Control-Max-Age': '86400',
+        Vary: 'Origin',
+      },
+    });
+  }
+  const reply = (res: Response) => (corsOrigin ? withMcpCors(res, corsOrigin) : res);
   if (url.pathname === '/health' && (request.method === 'GET' || request.method === 'HEAD')) {
     return new Response(
       request.method === 'HEAD' ? null : JSON.stringify({ status: 'ok', service: 'contamcp' }),
@@ -83,9 +167,8 @@ async function handleRequest(request: Request, env: AppEnv, ctx: ExecutionContex
     });
   }
   if (url.pathname === '/mcp' && !(await env.MCP_RATE_LIMIT.limit({ key: 'ingress' })).success)
-    return Response.json(
-      { error: 'rate_limited' },
-      { status: 429, headers: { 'Retry-After': '60' } },
+    return reply(
+      Response.json({ error: 'rate_limited' }, { status: 429, headers: { 'Retry-After': '60' } }),
     );
   if (
     env.APP_ENV !== 'local' &&
@@ -109,8 +192,12 @@ async function handleRequest(request: Request, env: AppEnv, ctx: ExecutionContex
       );
   }
   const bounded = await boundedRequest(request);
-  if (!bounded) return Response.json({ error: 'request_too_large' }, { status: 413 });
-  return oauthProvider(env).fetch(bounded, env, ctx);
+  if (!bounded) return reply(Response.json({ error: 'request_too_large' }, { status: 413 }));
+  if (url.pathname === '/mcp') {
+    const readOnly = await tryReadOnlyMcp(bounded, env);
+    if (readOnly) return reply(readOnly);
+  }
+  return reply(await oauthProvider(env).fetch(bounded, env, ctx));
 }
 
 export default {

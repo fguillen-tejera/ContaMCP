@@ -983,4 +983,157 @@ describe('OAuth and verified Google identity', () => {
     expect(rotated.secret).not.toBe(first.secret);
     expect(otherOrigin.secret).not.toBe(first.secret);
   });
+
+  it('allows configured /mcp CORS origins and scopes static read-only tokens to ledger:read', async () => {
+    const ownerId = crypto.randomUUID();
+    const subject = `readonly-${crypto.randomUUID()}`;
+    const token = 'r'.repeat(48);
+    const allowedOrigin = 'https://folio.example';
+    const baseEnv = bindings({
+      MCP_CORS_ORIGINS: allowedOrigin,
+      READ_ONLY_MCP_TOKEN: token,
+      READ_ONLY_MCP_GOOGLE_SUBJECT: subject,
+    });
+
+    // Preflight works on /mcp for allowed origins, but unlisted origins and non-/mcp routes stay blocked.
+    const preflight = await dispatch(
+      new Request(`${baseEnv.APP_ORIGIN}/mcp`, {
+        method: 'OPTIONS',
+        headers: { Origin: allowedOrigin },
+      }),
+      baseEnv,
+    );
+    expect(preflight.status).toBe(204);
+    expect(preflight.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
+    expect(preflight.headers.get('Access-Control-Allow-Methods')).toBe('POST, OPTIONS');
+    expect(
+      (
+        await dispatch(
+          new Request(`${baseEnv.APP_ORIGIN}/mcp`, {
+            method: 'OPTIONS',
+            headers: { Origin: 'https://untrusted.example' },
+          }),
+          baseEnv,
+        )
+      ).status,
+    ).toBe(403);
+    expect(
+      (
+        await dispatch(
+          new Request(`${baseEnv.APP_ORIGIN}/health`, {
+            headers: { Origin: allowedOrigin },
+          }),
+          baseEnv,
+        )
+      ).status,
+    ).toBe(403);
+
+    const mcpCall = (name: string, args: Record<string, unknown>, env = baseEnv, bearer = token) =>
+      dispatch(
+        new Request(`${env.APP_ORIGIN}/mcp`, {
+          method: 'POST',
+          headers: {
+            Origin: allowedOrigin,
+            Authorization: `Bearer ${bearer}`,
+            'Content-Type': 'application/json',
+            Accept: 'application/json, text/event-stream',
+            'MCP-Protocol-Version': '2025-06-18',
+          },
+          body: JSON.stringify({
+            jsonrpc: '2.0',
+            id: 1,
+            method: 'tools/call',
+            params: { name, arguments: args },
+          }),
+        }),
+        env,
+      );
+
+    // Unknown subject is denied without auto-provisioning a user.
+    const missingUser = await mcpCall('list_entries', { type: 'expense' });
+    expect(missingUser.status).toBe(403);
+    expect(missingUser.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
+    expect(
+      await baseEnv.DB.prepare('SELECT id FROM users WHERE google_subject = ?')
+        .bind(subject)
+        .first(),
+    ).toBeNull();
+
+    // Seed the owner and one expense via a normal authenticated client.
+    await baseEnv.DB.prepare('INSERT INTO users (id, google_subject, created_at) VALUES (?, ?, ?)')
+      .bind(ownerId, subject, new Date().toISOString())
+      .run();
+    const user = await principal(
+      baseEnv,
+      ['expenses:read', 'expenses:write', 'ledger:read', 'ledger:write'],
+      {
+        userId: ownerId,
+        subject,
+      },
+    );
+    const client = await connect(baseEnv, user.token);
+    await client.callTool({
+      name: 'create_entry',
+      arguments: { ...expenseInput(), type: 'expense' },
+    });
+    await client.close();
+
+    // Read-only token can list entries and receives CORS headers.
+    const readRes = await mcpCall('list_entries', { type: 'expense' });
+    expect(readRes.status).toBe(200);
+    expect(readRes.headers.get('Access-Control-Allow-Origin')).toBe(allowedOrigin);
+    const readText = await readRes.text();
+    const readPayload = readRes.headers.get('Content-Type')?.includes('event-stream')
+      ? JSON.parse(
+          readText
+            .split(/\r?\n/)
+            .find((l) => l.startsWith('data:'))
+            ?.slice(5) ?? '{}',
+        )
+      : JSON.parse(readText);
+    expect(readPayload.result.isError).toBeFalsy();
+    expect(readPayload.result.structuredContent.entries).toHaveLength(1);
+
+    // Write tools are forbidden for the read-only token.
+    const writeRes = await mcpCall('create_entry', { ...expenseInput(), type: 'expense' });
+    expect(writeRes.status).toBe(200);
+    const writeText = await writeRes.text();
+    const writePayload = writeRes.headers.get('Content-Type')?.includes('event-stream')
+      ? JSON.parse(
+          writeText
+            .split(/\r?\n/)
+            .find((l) => l.startsWith('data:'))
+            ?.slice(5) ?? '{}',
+        )
+      : JSON.parse(writeText);
+    expect(writePayload.result.isError).toBe(true);
+    expect(writePayload.result.structuredContent.error.code).toBe('FORBIDDEN');
+
+    // Wrong token, short configured token, and disallowed allowlist subjects are rejected.
+    expect(
+      (await mcpCall('list_entries', { type: 'expense' }, baseEnv, 'x'.repeat(48))).status,
+    ).toBe(401);
+    expect(
+      (
+        await mcpCall(
+          'list_entries',
+          { type: 'expense' },
+          { ...baseEnv, READ_ONLY_MCP_TOKEN: 'too-short' },
+          'too-short',
+        )
+      ).status,
+    ).toBe(401);
+    expect(
+      (
+        await mcpCall(
+          'list_entries',
+          { type: 'expense' },
+          {
+            ...baseEnv,
+            ALLOWED_GOOGLE_SUBJECTS: 'someone-else',
+          },
+        )
+      ).status,
+    ).toBe(403);
+  });
 });
